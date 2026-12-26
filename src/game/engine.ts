@@ -67,6 +67,21 @@ import {
   renderBiomeForeground,
 } from './worldAtmosphere';
 import {
+  drawBiomeGroundTile,
+  drawBiomeLedgeTile,
+} from './worldTiles';
+import {
+  INFERNAL_AOE_RADIUS,
+  INFERNAL_DAMAGE,
+  INFERNAL_DURATION,
+  INFERNAL_IMPACT_TIME,
+  INFERNAL_SOUL_COST,
+  createEmptyInfernalState,
+  drawInfernalJudgment,
+  findInfernalTarget,
+  type InfernalJudgmentState,
+} from './systems/infernalJudgment';
+import {
   CHESTS_BY_AREA,
   drawChest,
   findNearbyChest,
@@ -428,6 +443,38 @@ export class GameEngine {
     tint: string;
   }> = [];
 
+  // Cinematic Parry & Chromatic Aberration Shockwave
+  private parryTimer = 0;
+  private parryCooldown = 0;
+  private parryDeflectTimer = 0;
+  private chromaticAberrationTimer = 0;
+  private chromaticOriginX = 0;
+  private chromaticOriginY = 0;
+  private slowMoTimer = 0;
+
+  // Soul Resonance System (auto-empowers weapon at 100% Soul with dark-fire waves)
+  private soulResonanceActive = false;
+  private soulResonanceTimer = 0;
+  private soulResonanceCooldown = 0;
+  private readonly soulResonanceDuration = 8.5;
+
+  // Lucifer's Staff dedicated soul-charge & Infernal Judgment state
+  private infernalSouls = 0;
+  private infernalState: InfernalJudgmentState = createEmptyInfernalState();
+
+  // Traveling dark-fire energy waves fired during Soul Resonance
+  private darkFireWaves: Array<{
+    x: number;
+    y: number;
+    vx: number;
+    life: number;
+    maxLife: number;
+    damage: number;
+    facing: 1 | -1;
+    hitIds: Set<string>;
+    hitBoss: boolean;
+  }> = [];
+
   // Intro & Ending cinematics
   private introTimer = 0;
   private introLastTickSec = -1;
@@ -476,6 +523,7 @@ export class GameEngine {
   private handleBlurBound: () => void;
   private handleVisibilityBound: () => void;
   private handleMouseDownBound: (e: MouseEvent) => void;
+  private handleContextMenuBound: (e: MouseEvent) => void = (e) => e.preventDefault();
   private handleGamepadConnectedBound: (e: GamepadEvent) => void;
   private handleGamepadDisconnectedBound: (e: GamepadEvent) => void;
 
@@ -540,6 +588,7 @@ export class GameEngine {
     window.addEventListener('gamepadconnected', this.handleGamepadConnectedBound);
     window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnectedBound);
     canvas.addEventListener('mousedown', this.handleMouseDownBound);
+    canvas.addEventListener('contextmenu', this.handleContextMenuBound);
 
     // Detect already-plugged-in PlayStation controller at startup
     const initialPads = navigator.getGamepads?.() ?? [];
@@ -820,18 +869,25 @@ export class GameEngine {
       return;
     }
 
-    // Weapon hotkeys 1..4 / Tab cycle
+    // Weapon hotkeys 1..5 / Tab cycle / Parry / Mend / Infernal Judgment
     if (this.mode === 'playing') {
       if (code === 'Digit1') this.selectWeapon('ashen_blade');
       else if (code === 'Digit2') this.selectWeapon('mirror_shard');
       else if (code === 'Digit3') this.selectWeapon('bell_hammer');
       else if (code === 'Digit4') this.selectWeapon('lantern_scythe');
+      else if (code === 'Digit5') this.selectWeapon('lucifer_staff');
       else if (code === 'Tab') {
         e.preventDefault();
         this.cycleWeapon(1);
         return;
       } else if (code === 'KeyF') {
         this.tryMendLantern();
+        return;
+      } else if (code === 'KeyC' || code === 'KeyR') {
+        this.tryParry();
+        return;
+      } else if (code === 'KeyG' || code === 'KeyX') {
+        this.tryInfernalJudgment();
         return;
       }
       this.heldKeys.add(code);
@@ -854,6 +910,11 @@ export class GameEngine {
 
   private onMouseDown(e: MouseEvent): void {
     this.audio.unlock();
+    if (e.button === 2 && this.mode === 'playing') {
+      e.preventDefault();
+      this.tryParry();
+      return;
+    }
     if (e.button !== 0) return;
     if (this.mode === 'dialogue') {
       this.advanceDialogue();
@@ -2145,6 +2206,86 @@ export class GameEngine {
         );
       }
     }
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - dt);
+      dt *= 0.42;
+    }
+    if (this.chromaticAberrationTimer > 0) {
+      this.chromaticAberrationTimer = Math.max(0, this.chromaticAberrationTimer - dt);
+    }
+    if (this.parryTimer > 0) this.parryTimer = Math.max(0, this.parryTimer - dt);
+    if (this.parryCooldown > 0) this.parryCooldown = Math.max(0, this.parryCooldown - dt);
+    if (this.parryDeflectTimer > 0) this.parryDeflectTimer = Math.max(0, this.parryDeflectTimer - dt);
+    if (this.soulResonanceCooldown > 0) {
+      this.soulResonanceCooldown = Math.max(0, this.soulResonanceCooldown - dt);
+    }
+    // Auto-ignite Soul Resonance when Soul reaches 100%!
+    if (
+      !this.soulResonanceActive &&
+      this.soulResonanceCooldown <= 0 &&
+      this.player.soul >= this.player.maxSoul &&
+      !this.player.dead
+    ) {
+      this.soulResonanceActive = true;
+      this.soulResonanceTimer = this.soulResonanceDuration;
+      this.chromaticAberrationTimer = Math.max(this.chromaticAberrationTimer, 0.34);
+      this.chromaticOriginX = this.player.x + this.player.w / 2;
+      this.chromaticOriginY = this.player.y + this.player.h / 2;
+      this.camZoom = Math.max(this.camZoom, 1.045);
+      this.addShake(0.35);
+      this.audio.playSoulResonanceIgnite();
+      this.spawnShockwave(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, 128, '#e63946', 0.42, 4);
+      this.spawnParticles(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, 24, '#c77dff', 210, -90, 3.4, 0.6);
+      this.floatingTexts.push({
+        x: this.player.x + this.player.w / 2,
+        y: this.player.y - 24,
+        vy: -42,
+        text: this.settings.language === 'ar' ? 'رنين الروح!' : 'SOUL RESONANCE!',
+        color: '#ff96a6',
+        life: 1.05,
+        maxLife: 1.05,
+        big: true,
+      });
+    }
+    if (this.soulResonanceActive) {
+      this.soulResonanceTimer -= dt;
+      this.player.soul = Math.max(35, Math.round((this.soulResonanceTimer / this.soulResonanceDuration) * this.player.maxSoul));
+      if (Math.random() < dt * 15) {
+        this.spawnParticles(
+          this.player.x + this.player.w / 2 + (Math.random() - 0.5) * 30,
+          this.player.y + this.player.h * (0.2 + Math.random() * 0.7),
+          1,
+          Math.random() > 0.45 ? '#e63946' : '#a64dff',
+          38,
+          -72,
+          2.8,
+          0.44
+        );
+      }
+      if (this.soulResonanceTimer <= 0 || this.player.dead) {
+        this.soulResonanceActive = false;
+        this.soulResonanceTimer = 0;
+        this.soulResonanceCooldown = 9.0;
+      }
+    }
+
+    // Update Infernal Judgment ritual sequence
+    if (this.infernalState.active) {
+      this.infernalState.timer += dt;
+      this.infernalState.castX = this.player.x + this.player.w / 2;
+      this.infernalState.castY = this.player.y + this.player.h;
+      if (!this.infernalState.impactFired && this.infernalState.timer >= INFERNAL_IMPACT_TIME) {
+        this.infernalState.impactFired = true;
+        this.fireInfernalImpact();
+      }
+      if (this.infernalState.timer >= this.infernalState.duration) {
+        this.infernalState.active = false;
+      }
+    }
+
+    // Update traveling Dark-Fire Energy Waves
+    this.updateDarkFireWaves(dt);
+
     if (this.perfectDodgeCooldown > 0) {
       this.perfectDodgeCooldown = Math.max(0, this.perfectDodgeCooldown - dt);
     }
@@ -3060,11 +3201,19 @@ export class GameEngine {
     }
     if (p.hurtTimer > 0) {
       p.anim.name = 'hurt';
+    } else if (this.infernalState.active) {
+      p.anim.name = this.infernalState.timer < 0.72 ? 'staffRaise' : 'staffChannel';
+    } else if (this.parryDeflectTimer > 0) {
+      p.anim.name = 'parryDeflect';
+    } else if (this.parryTimer > 0) {
+      p.anim.name = 'parry';
     } else if (p.soulPulseWaveTimer > 0) {
       p.anim.name = 'soulPulse';
     } else if (p.attackTimer > 0) {
       p.anim.name =
-        p.attackKind === 'heavy'
+        this.soulResonanceActive && this.activeWeaponId !== 'lucifer_staff' && p.attackKind !== 'airPlunge'
+          ? 'soulFireAttack'
+          : p.attackKind === 'heavy'
           ? 'attackHeavy'
           : p.attackKind === 'airPlunge'
           ? 'attackPlunge'
@@ -3140,9 +3289,27 @@ export class GameEngine {
     };
 
     const lanternBonus = computeLanternBonusDamage(this.soulsCollected);
-    const resonanceMult = this.resonanceBuffTimer > 0 || this.activatedShrines.size >= 7 ? 1.2 : 1.0;
+    const resonanceMult =
+      (this.resonanceBuffTimer > 0 || this.activatedShrines.size >= 7 ? 1.2 : 1.0) *
+      (this.soulResonanceActive ? 1.32 : 1.0);
     const baseDmg = Math.round(((isHeavy ? weapon.heavyDamage : weapon.lightDamage) + lanternBonus) * resonanceMult);
     let landedAny = false;
+
+    // During Soul Resonance, every weapon strike launches a piercing dark-fire energy wave!
+    if (this.soulResonanceActive) {
+      this.audio.playDarkFireWave();
+      this.darkFireWaves.push({
+        x: p.facing === 1 ? p.x + p.w + 8 : p.x - 8,
+        y: p.y + p.h * 0.44,
+        vx: p.facing * (isHeavy ? 520 : 420),
+        life: isHeavy ? 0.85 : 0.68,
+        maxLife: isHeavy ? 0.85 : 0.68,
+        damage: Math.round((isHeavy ? 42 : 28) + lanternBonus),
+        facing: p.facing,
+        hitIds: new Set<string>(),
+        hitBoss: false,
+      });
+    }
 
     // Allow striking braziers, runes, and corruption totems directly with your weapon!
     for (const node of this.area.puzzleNodes ?? []) {
@@ -3327,9 +3494,194 @@ export class GameEngine {
     }
   }
 
+  private tryParry(): void {
+    const p = this.player;
+    if (this.mode !== 'playing' || p.dead || this.parryCooldown > 0 || this.infernalState.active) return;
+    this.parryTimer = 0.24;
+    this.parryCooldown = 0.52;
+    this.audio.playSwing(false, 'mirror_shard');
+    this.pushHudSnapshot();
+  }
+
+  private tryInfernalJudgment(): void {
+    const p = this.player;
+    if (this.mode !== 'playing' || p.dead || this.infernalState.active) return;
+    if (this.activeWeaponId !== 'lucifer_staff') return;
+    if (this.infernalSouls < INFERNAL_SOUL_COST) {
+      this.showToast(
+        this.settings.language === 'ar'
+          ? `تحتاج إلى ${INFERNAL_SOUL_COST} أرواح (${this.infernalSouls}/${INFERNAL_SOUL_COST})`
+          : `Requires ${INFERNAL_SOUL_COST} Souls (${this.infernalSouls}/${INFERNAL_SOUL_COST})`
+      );
+      return;
+    }
+    const target = findInfernalTarget(
+      this.enemies.map((e) => ({ ...e, dead: e.state === 'dead' })),
+      this.boss,
+      p.x + p.w / 2,
+      p.y + p.h,
+      p.facing
+    );
+    // Reset dedicated soul charge to 0 — exactly one cast per full accumulation!
+    this.infernalSouls = 0;
+    p.vx = 0;
+    p.invulnTimer = Math.max(p.invulnTimer, 0.85);
+    this.infernalState = {
+      active: true,
+      timer: 0,
+      duration: INFERNAL_DURATION,
+      impactFired: false,
+      castX: p.x + p.w / 2,
+      castY: p.y + p.h,
+      targetX: target.x,
+      targetY: target.y,
+      targetEnemyId: target.enemyId,
+      targetBoss: target.isBoss,
+      facing: target.x >= p.x + p.w / 2 ? 1 : -1,
+    };
+    p.facing = this.infernalState.facing;
+    this.camZoom = Math.max(this.camZoom, 1.055);
+    this.addShake(0.28);
+    this.audio.playInfernalCharge();
+    this.showToast(this.settings.language === 'ar' ? 'الحكم الجحيمي!' : 'INFERNAL JUDGMENT!');
+    this.pushHudSnapshot();
+  }
+
+  private fireInfernalImpact(): void {
+    const tx = this.infernalState.targetX;
+    const ty = this.infernalState.targetY;
+    const totalDmg = INFERNAL_DAMAGE + computeLanternBonusDamage(this.soulsCollected) * 2;
+    this.hitstopTimer = 0.085;
+    this.slowMoTimer = 0.18;
+    this.chromaticAberrationTimer = 0.48;
+    this.chromaticOriginX = tx;
+    this.chromaticOriginY = ty - 60;
+    this.camZoom = Math.max(this.camZoom, 1.068);
+    this.addShake(0.75);
+    this.triggerRumble(0.85, 0.65, 240);
+    this.audio.playInfernalJudgment();
+    this.spawnShockwave(tx, ty - 28, 195, '#ff4d3b', 0.55, 6);
+    this.spawnParticles(tx, ty - 34, 40, '#ffae42', 360, -240, 4.4, 0.78);
+    this.spawnParticles(tx, ty - 18, 28, '#a626cc', 280, -180, 3.8, 0.68);
+
+    for (const e of this.enemies) {
+      if (e.state === 'dead') continue;
+      if (Math.abs(e.x + e.w / 2 - tx) <= INFERNAL_AOE_RADIUS) {
+        e.hp -= totalDmg;
+        e.vx = Math.sign(e.x + e.w / 2 - tx || 1) * 320;
+        e.vy = -210;
+        this.spawnFloatingDamage(e.x + e.w / 2, e.y - 12, totalDmg, true, '#ffcf70');
+        this.recordBestiaryEncounter(e.kind);
+        if (e.hp <= 0) {
+          e.state = 'dead';
+          e.deadTimer = 0;
+          this.enemiesDefeated++;
+          this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
+          this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
+        } else {
+          e.state = 'hurt';
+          e.stateTimer = 0.65;
+        }
+      }
+    }
+
+    if (this.boss && this.boss.active && !this.boss.defeated) {
+      if (Math.abs(this.boss.x + this.boss.w / 2 - tx) <= INFERNAL_AOE_RADIUS + 46) {
+        if (this.boss.shieldActive) this.audio.playShieldBreak();
+        this.boss.shieldActive = false;
+        this.boss.hp -= totalDmg;
+        this.boss.hitFlashTimer = 0.24;
+        this.spawnFloatingDamage(this.boss.x + this.boss.w / 2, this.boss.y, totalDmg, true, '#ffcf70');
+        this.checkBossPhaseAndDefeat(this.boss);
+      }
+    }
+  }
+
+  private updateDarkFireWaves(dt: number): void {
+    for (let i = this.darkFireWaves.length - 1; i >= 0; i--) {
+      const wv = this.darkFireWaves[i];
+      wv.x += wv.vx * dt;
+      wv.life -= dt;
+      const box: Rect = { x: wv.x - 22, y: wv.y - 24, w: 44, h: 48 };
+      for (const e of this.enemies) {
+        if (e.state === 'dead' || wv.hitIds.has(e.id)) continue;
+        if (rectsOverlap(box, e)) {
+          wv.hitIds.add(e.id);
+          e.hp -= wv.damage;
+          e.vx = wv.facing * 180;
+          this.spawnFloatingDamage(e.x + e.w / 2, e.y - 8, wv.damage, true, '#ff85a2');
+          this.spawnParticles(e.x + e.w / 2, e.y + e.h / 2, 8, '#e63946', 180, -60, 3, 0.36);
+          if (e.hp <= 0) {
+            e.state = 'dead';
+            e.deadTimer = 0;
+            this.enemiesDefeated++;
+            this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
+            this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
+          }
+        }
+      }
+      if (this.boss && this.boss.active && !this.boss.defeated && !wv.hitBoss) {
+        if (rectsOverlap(box, this.boss)) {
+          wv.hitBoss = true;
+          this.boss.hp -= wv.damage;
+          this.boss.hitFlashTimer = 0.12;
+          this.spawnFloatingDamage(this.boss.x + this.boss.w / 2, this.boss.y + 8, wv.damage, true, '#ff85a2');
+          this.checkBossPhaseAndDefeat(this.boss);
+        }
+      }
+      if (wv.life <= 0) this.darkFireWaves.splice(i, 1);
+    }
+  }
+
   private damagePlayer(amount: number, knockDir: number, ignoreInvuln = false): void {
     const p = this.player;
     if (p.dead) return;
+    // Cinematic Parry Deflect against incoming shadow attacks!
+    if (!ignoreInvuln && this.parryTimer > 0) {
+      this.parryTimer = 0;
+      this.parryDeflectTimer = 0.28;
+      this.hitstopTimer = 0.105;
+      this.slowMoTimer = 0.24;
+      this.chromaticAberrationTimer = 0.42;
+      this.chromaticOriginX = p.x + p.w / 2;
+      this.chromaticOriginY = p.y + p.h / 2;
+      this.camZoom = Math.max(this.camZoom, 1.058);
+      this.addShake(0.55);
+      this.triggerRumble(0.7, 0.45, 165);
+      p.invulnTimer = Math.max(p.invulnTimer, 0.55);
+      p.soul = Math.min(p.maxSoul, p.soul + 24);
+      this.infernalSouls = Math.min(INFERNAL_SOUL_COST, this.infernalSouls + 2);
+      this.audio.playParryDeflect();
+      this.spawnShockwave(p.x + p.w / 2, p.y + p.h / 2, 138, '#ffe79e', 0.36, 4.5);
+      this.spawnParticles(p.x + p.w / 2 + p.facing * 14, p.y + p.h * 0.42, 22, '#fff0c4', 280, -80, 3.2, 0.46);
+      // Stagger nearby attacking enemies & shatter nearby boss shield
+      for (const e of this.enemies) {
+        if (e.state === 'dead') continue;
+        if (Math.hypot(e.x - p.x, e.y - p.y) < 135) {
+          e.state = 'hurt';
+          e.stateTimer = 1.15;
+          e.vx = Math.sign(e.x - p.x || p.facing) * 280;
+        }
+      }
+      if (this.boss && this.boss.active && !this.boss.defeated && Math.hypot(this.boss.x - p.x, this.boss.y - p.y) < 165) {
+        if (this.boss.shieldActive) {
+          this.boss.shieldActive = false;
+          this.audio.playShieldBreak();
+        }
+      }
+      this.floatingTexts.push({
+        x: p.x + p.w / 2,
+        y: p.y - 18,
+        vy: -54,
+        text: this.settings.language === 'ar' ? 'صدّ!' : 'PARRY!',
+        color: '#ffe599',
+        life: 0.92,
+        maxLife: 0.92,
+        big: true,
+      });
+      this.pushHudSnapshot();
+      return;
+    }
     // Perfect Dodge ("Phantom Slip") reward when dashing directly through an incoming strike!
     if (!ignoreInvuln && p.dashTimer > 0 && this.perfectDodgeCooldown <= 0) {
       this.perfectDodgeCooldown = 0.65;
@@ -4279,6 +4631,11 @@ export class GameEngine {
       if (orb.age > 0.18 && dist < SOUL_REWARD_CONFIG.collectRadius) {
         const prevBonus = computeLanternBonusDamage(this.soulsCollected);
         this.soulsCollected += 1;
+        const prevInf = this.infernalSouls;
+        this.infernalSouls = Math.min(INFERNAL_SOUL_COST, this.infernalSouls + 1);
+        if (prevInf < INFERNAL_SOUL_COST && this.infernalSouls === INFERNAL_SOUL_COST && this.unlockedWeapons.includes('lucifer_staff')) {
+          this.showToast(this.settings.language === 'ar' ? 'الحكم الجحيمي جاهز! اضغط [G]' : 'Infernal Judgment Ready! [G]');
+        }
         const newBonus = computeLanternBonusDamage(this.soulsCollected);
         p.hp = Math.min(p.maxHp, p.hp + SOUL_REWARD_CONFIG.healPerOrb);
         p.soul = Math.min(p.maxSoul, p.soul + SOUL_REWARD_CONFIG.soulPerOrb);
@@ -4615,6 +4972,15 @@ export class GameEngine {
           ? 'steady'
           : null,
       resonanceBuffActive: this.resonanceBuffTimer > 0 || this.activatedShrines.size >= 7,
+      parryActive: this.parryTimer > 0,
+      soulResonanceActive: this.soulResonanceActive,
+      soulResonanceRatio: this.soulResonanceActive
+        ? Math.max(0, Math.min(1, this.soulResonanceTimer / this.soulResonanceDuration))
+        : 0,
+      infernalSouls: this.infernalSouls,
+      infernalSoulCost: INFERNAL_SOUL_COST,
+      infernalReady: this.infernalSouls >= INFERNAL_SOUL_COST,
+      infernalCastActive: this.infernalState.active,
       activatedShrines: Array.from(this.activatedShrines),
       discoveredDigits: loadNfSave().discoveredDigits,
       stageMap:
@@ -4763,6 +5129,11 @@ export class GameEngine {
       ctx.translate(vw / 2, VIRTUAL_HEIGHT * 0.55);
       ctx.scale(dtz, dtz);
       ctx.translate(-fx, -fy);
+    } else if (this.camZoom > 1.001) {
+      const z = this.camZoom;
+      ctx.translate(vw / 2, VIRTUAL_HEIGHT / 2);
+      ctx.scale(z, z);
+      ctx.translate(-vw / 2 + sx - this.camX, -VIRTUAL_HEIGHT / 2 + sy - this.camY);
     } else {
       ctx.translate(sx - this.camX, sy - this.camY);
     }
@@ -5016,7 +5387,16 @@ export class GameEngine {
       }
 
       if (pl.oneWay) {
-        // Carved timber or stone ledge with under-braces & hanging wisps
+        const packTiles = getSpritePack();
+        if (
+          drawBiomeLedgeTile(ctx, pl, this.area, {
+            nature: packTiles.groundTilesNature ?? null,
+            gothic: packTiles.groundTilesGothic ?? null,
+          })
+        ) {
+          continue;
+        }
+        // Fallback carved timber or stone ledge before tileset finishes loading
         ctx.fillStyle = pl.kind === 'wood' ? '#2c221b' : '#232630';
         ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
         ctx.fillStyle = pl.kind === 'wood' ? '#4a3a2d' : '#4a5060';
@@ -5034,7 +5414,6 @@ export class GameEngine {
           ctx.fillStyle = '#8c8375';
           ctx.fillRect(tx + 4, pl.y + 8, 2, 2);
         }
-        // Subtle moss / dust overhangs on woods & swamp
         if (this.areaId === 'woods' || this.areaId === 'swamp') {
           ctx.fillStyle = 'rgba(66, 82, 62, 0.78)';
           for (let mx = pl.x + 12; mx < pl.x + pl.w - 12; mx += 34) {
@@ -5044,11 +5423,29 @@ export class GameEngine {
         continue;
       }
 
-      // Main solid ground / cliff strata
+      // Main solid ground / cliff strata using bespoke seamless biome pixel-art tilesets!
+      const packTiles = getSpritePack();
+      if (
+        drawBiomeGroundTile(
+          ctx,
+          pl,
+          this.area,
+          {
+            nature: packTiles.groundTilesNature ?? null,
+            gothic: packTiles.groundTilesGothic ?? null,
+          },
+          this.time,
+          this.camX - 128,
+          this.camX + vw + 128
+        )
+      ) {
+        continue;
+      }
+
+      // Fallback procedural strata before tileset finishes loading
       ctx.fillStyle = pl.kind === 'void' ? '#0d0f16' : this.area.palette.groundFill;
       ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
 
-      // Sub-surface horizontal stone/soil strata bands
       const startX = Math.max(pl.x, Math.floor(this.camX / 48) * 48 - 48);
       const endX = Math.min(pl.x + pl.w, this.camX + vw + 48);
       for (let ty = pl.y + 18; ty < Math.min(pl.y + pl.h, VIRTUAL_HEIGHT + 20); ty += 26) {
@@ -5345,6 +5742,22 @@ export class GameEngine {
         );
         ctx.restore();
       }
+      // Soul Resonance crimson-violet dark-fire aura around Karim!
+      if (this.soulResonanceActive) {
+        const cx = this.player.x + this.player.w / 2;
+        const cy = this.player.y + this.player.h / 2;
+        const auraR = 46 + Math.sin(this.time * 12) * 5;
+        const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, auraR);
+        g.addColorStop(0, 'rgba(230, 57, 70, 0.36)');
+        g.addColorStop(0.55, 'rgba(138, 43, 226, 0.18)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.save();
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       // Subtle golden Resonance aura ring when blessed by a shrine or Phantom Slip
       if (this.resonanceBuffTimer > 0 || this.activatedShrines.size >= 7) {
         const cx = this.player.x + this.player.w / 2;
@@ -5375,7 +5788,47 @@ export class GameEngine {
         this.player.scaleY * interiorScale,
         this.activeWeaponId
       );
+      if (this.parryTimer > 0) {
+        const cx = this.player.x + this.player.w / 2 + this.player.facing * 18;
+        const cy = this.player.y + this.player.h * 0.45;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 224, 138, 0.9)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 26, this.player.facing === 1 ? -1.1 : Math.PI - 1.1, this.player.facing === 1 ? 1.1 : Math.PI + 1.1);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
+
+    // Dark-Fire Energy Waves launched during Soul Resonance
+    if (this.darkFireWaves.length > 0) {
+      const waveSprite = getSpritePack().luciferStaff[7];
+      for (const wv of this.darkFireWaves) {
+        const a = Math.max(0, wv.life / wv.maxLife);
+        ctx.save();
+        ctx.translate(Math.round(wv.x), Math.round(wv.y));
+        ctx.scale(wv.facing, 1);
+        ctx.globalAlpha = Math.min(1, a * 1.4);
+        if (waveSprite && waveSprite.h > 8) {
+          const s = 54 / waveSprite.h;
+          ctx.drawImage(waveSprite.canvas, -(waveSprite.w * s) / 2, -(waveSprite.h * s) / 2, waveSprite.w * s, waveSprite.h * s);
+        } else {
+          ctx.strokeStyle = '#e63946';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.arc(-8, 0, 26, -1.05, 1.05);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffd6e0';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Lucifer's Staff — Infernal Judgment occult pentagram & pillar sequence!
+    drawInfernalJudgment(ctx, this.infernalState, this.time);
 
     // Floating magnetic Soul Orbs (enemy kill rewards)
     for (const orb of this.soulOrbs) {
@@ -5440,6 +5893,37 @@ export class GameEngine {
       vg.addColorStop(1, bossCleared ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.48)');
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
+    }
+
+    // Chromatic Aberration Shockwave (cinematic RGB split ring & edge bars on parry / Infernal Judgment)
+    if (this.chromaticAberrationTimer > 0) {
+      const t = Math.min(1, this.chromaticAberrationTimer / 0.42);
+      const prog = 1 - t;
+      const cx = this.chromaticOriginX - this.camX;
+      const cy = this.chromaticOriginY - this.camY;
+      const r = 34 + prog * 280;
+      const split = t * 14;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = 4 * t + 1;
+      ctx.strokeStyle = `rgba(255, 52, 82, ${0.72 * t})`;
+      ctx.beginPath();
+      ctx.arc(cx - split, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(56, 226, 255, ${0.72 * t})`;
+      ctx.beginPath();
+      ctx.arc(cx + split, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 248, 224, ${0.56 * t})`;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.94, 0, Math.PI * 2);
+      ctx.stroke();
+      // Subtle screen-edge RGB fringing bars
+      ctx.fillStyle = `rgba(255, 42, 72, ${0.14 * t})`;
+      ctx.fillRect(0, 0, 12 * t, VIRTUAL_HEIGHT);
+      ctx.fillStyle = `rgba(48, 220, 255, ${0.14 * t})`;
+      ctx.fillRect(vw - 12 * t, 0, 12 * t, VIRTUAL_HEIGHT);
+      ctx.restore();
     }
 
     // Low HP pulse vignette
@@ -5770,6 +6254,7 @@ export class GameEngine {
     window.removeEventListener('gamepadconnected', this.handleGamepadConnectedBound);
     window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnectedBound);
     this.canvas.removeEventListener('mousedown', this.handleMouseDownBound);
+    this.canvas.removeEventListener('contextmenu', this.handleContextMenuBound);
     this.resizeObserver?.disconnect();
     this.audio.dispose();
   }

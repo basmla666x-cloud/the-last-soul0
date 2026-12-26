@@ -27,7 +27,12 @@ export type BossId = 'denial' | 'greed' | 'envy' | 'apathy' | 'wrath' | 'despair
 
 export type EnemyKind = 'watcher' | 'fleer' | 'charger' | 'spitter' | 'sentinel';
 
-export type WeaponId = 'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe';
+export type WeaponId =
+  | 'ashen_blade'
+  | 'mirror_shard'
+  | 'bell_hammer'
+  | 'lantern_scythe'
+  | 'lucifer_staff';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -568,6 +573,13 @@ export interface HudSnapshot {
   comboTimer?: number;
   comboRank?: 'steady' | 'fierce' | 'unbroken' | 'transcendent' | null;
   resonanceBuffActive?: boolean;
+  parryActive?: boolean;
+  soulResonanceActive?: boolean;
+  soulResonanceRatio?: number;
+  infernalSouls?: number;
+  infernalSoulCost?: number;
+  infernalReady?: boolean;
+  infernalCastActive?: boolean;
   activatedShrines?: string[];
   discoveredDigits?: string[];
   stageMap?: {
@@ -610,7 +622,13 @@ export interface PlayerAnimState {
     | 'kindleBrazier'
     | 'lookUp'
     | 'soulPulse'
-    | 'climb';
+    | 'climb'
+    | 'parry'
+    | 'parryDeflect'
+    | 'soulFireAttack'
+    | 'staffIdle'
+    | 'staffRaise'
+    | 'staffChannel';
   frame: number;
   timer: number;
 }

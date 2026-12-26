@@ -652,11 +652,12 @@ export class NoForgivenessEngine {
     this.attackTimer = 0;
     this.parryRingTimer = 0.42;
     this.slowMoTimer = 0.34;
-    this.hitstopTimer = 0.095;
+    this.hitstopTimer = kind === 'parry' ? 0.105 : 0.095;
     this.hp = Math.min(this.maxHp, this.hp + 8);
-    this.invulnTimer = Math.max(this.invulnTimer, 0.45);
-    this.addShake(0.22, 8);
-    this.audio.playHit(true, 'bell_hammer');
+    this.invulnTimer = Math.max(this.invulnTimer, 0.48);
+    this.addShake(kind === 'parry' ? 0.28 : 0.22, kind === 'parry' ? 10 : 8);
+    if (kind === 'parry') this.audio.playParryDeflect();
+    else this.audio.playHit(true, 'bell_hammer');
     const isAr = this.settings.language === 'ar';
     this.counterText = {
       text: kind === 'parry' ? (isAr ? 'صدّ!' : 'PARRY!') : (isAr ? 'تفادٍ مثالي!' : 'PERFECT DODGE!'),
@@ -2500,14 +2501,29 @@ export class NoForgivenessEngine {
     }
     ctx.restore();
 
-    // Expanding parry/perfect-dodge counter ring & floating text
+    // Expanding parry/perfect-dodge chromatic aberration shockwave ring & floating text
     if (this.parryRingTimer > 0) {
       const p = 1 - this.parryRingTimer / 0.42;
+      const t = 1 - p;
+      const rx = this.px + this.pw / 2;
+      const ry = this.py + this.ph * 0.45;
+      const r = 18 + p * 108;
+      const split = t * 9;
       ctx.save();
-      ctx.strokeStyle = `rgba(245, 212, 122, ${Math.max(0, 0.9 * (1 - p))})`;
-      ctx.lineWidth = 4 * (1 - p * 0.5);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = Math.max(1.5, 4.5 * t);
+      ctx.strokeStyle = `rgba(255, 56, 86, ${0.8 * t})`;
       ctx.beginPath();
-      ctx.arc(this.px + this.pw / 2, this.py + this.ph * 0.45, 18 + p * 84, 0, Math.PI * 2);
+      ctx.arc(rx - split, ry, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(60, 224, 255, ${0.8 * t})`;
+      ctx.beginPath();
+      ctx.arc(rx + split, ry, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(245, 212, 122, ${0.95 * t})`;
+      ctx.lineWidth = Math.max(1, 3.2 * t);
+      ctx.beginPath();
+      ctx.arc(rx, ry, r * 0.94, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }

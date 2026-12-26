@@ -113,7 +113,68 @@ export function drawHero(
       pack.heroV2Interact.length >= 8 &&
       pack.heroV2Actions[1].h > 10;
 
-    if (useV2Hero) {
+    const comboOk = pack.heroCombatCombos.length >= 8 && pack.heroCombatCombos[0].h > 10;
+    const staffOk =
+      weaponId === 'lucifer_staff' &&
+      pack.luciferStaff.length >= 7 &&
+      pack.luciferStaff[1].h > 10;
+
+    if (staffOk && (anim.name === 'staffRaise' || anim.name === 'staffChannel' || anim.name === 'staffIdle' || anim.name === 'attackLight' || anim.name === 'attackLight2' || anim.name === 'attackLight3' || anim.name === 'attackHeavy' || anim.name === 'idle')) {
+      const st = pack.luciferStaff;
+      if (anim.name === 'staffRaise') {
+        const p = Math.min(1, anim.timer / 0.42);
+        frame = p < 0.45 ? pickFrame(st, 4, st[1]) : pickFrame(st, 5, st[4]);
+        frameScale = fitToTarget(frame, p < 0.45 ? 1.08 : 1.15);
+      } else if (anim.name === 'staffChannel') {
+        frame = pickFrame(st, 6, st[5]);
+        frameScale = fitToTarget(frame, 1.15);
+      } else if (anim.name === 'attackLight' || anim.name === 'attackLight2' || anim.name === 'attackLight3' || anim.name === 'attackHeavy') {
+        const dur = anim.name === 'attackHeavy' ? weapon.heavyDuration : weapon.lightDuration;
+        const p = Math.min(1, anim.timer / dur);
+        if (p < 0.32) {
+          frame = pickFrame(st, 2, st[1]);
+          offsetX = -3;
+        } else {
+          frame = pickFrame(st, 3, st[1]);
+          offsetX = 11;
+        }
+        frameScale = fitToTarget(frame, 1.12);
+      } else {
+        frame = pickFrame(st, 1, pack.hero[0]);
+        frameScale = fitToTarget(frame, 1.04);
+        offsetY = Math.sin(time * 2.1) * 0.6;
+      }
+    } else if (comboOk && (anim.name === 'parry' || anim.name === 'parryDeflect' || anim.name === 'soulFireAttack' || anim.name === 'attackLight2' || anim.name === 'attackLight3' || anim.name === 'attackPlunge')) {
+      const cb = pack.heroCombatCombos;
+      if (anim.name === 'parry') {
+        frame = pickFrame(cb, 4, pack.hero[0]);
+        frameScale = fitToTarget(frame, 1.02);
+        offsetX = 2;
+      } else if (anim.name === 'parryDeflect') {
+        frame = pickFrame(cb, 5, cb[4]);
+        frameScale = fitToTarget(frame, 1.08);
+        offsetX = 6;
+      } else if (anim.name === 'soulFireAttack') {
+        const p = Math.min(1, anim.timer / weapon.lightDuration);
+        frame = p < 0.18 ? pickFrame(cb, 0, cb[6]) : p < 0.85 ? pickFrame(cb, 6, cb[1]) : pickFrame(cb, 7, cb[6]);
+        frameScale = fitToTarget(frame, 1.12);
+        offsetX = p < 0.18 ? -4 : 11;
+      } else if (anim.name === 'attackLight2') {
+        const p = Math.min(1, anim.timer / weapon.lightDuration);
+        frame = p < 0.2 ? pickFrame(cb, 0, cb[1]) : p < 0.88 ? pickFrame(cb, 1, cb[6]) : pickFrame(cb, 7, cb[1]);
+        frameScale = fitToTarget(frame, 1.07);
+        offsetX = p < 0.2 ? -3 : 10;
+      } else if (anim.name === 'attackLight3') {
+        const p = Math.min(1, anim.timer / weapon.lightDuration);
+        frame = p < 0.22 ? pickFrame(cb, 0, cb[2]) : p < 0.88 ? pickFrame(cb, 2, cb[6]) : pickFrame(cb, 7, cb[2]);
+        frameScale = fitToTarget(frame, 1.1);
+        offsetX = p < 0.22 ? -4 : 12;
+      } else {
+        frame = pickFrame(cb, 3, cb[2]);
+        frameScale = fitToTarget(frame, 1.08);
+        offsetY = 3;
+      }
+    } else if (useV2Hero) {
       const loco = pack.heroV2Locomotion; // 0..3=walk, 4..7=run
       const act = pack.heroV2Actions; // 0=idleFront,1=idleSide,2=jump,3=fall,4=dash,5=windup,6=slash,7=heavySlam
       const inter = pack.heroV2Interact; // 0=climbA,1=climbB,2=crouch,3=pullLever,4=kneelInspect,5=lanternRaise,6=hurt,7=kneelResolve
@@ -158,7 +219,7 @@ export function drawHero(
           frame = pickFrame(act, 4, act[6]);
           offsetX = 12;
         } else if (p < 0.28) {
-          frame = pickFrame(act, 5, act[6]);
+          frame = comboOk ? pickFrame(pack.heroCombatCombos, 0, act[5]) : pickFrame(act, 5, act[6]);
           offsetX = -3;
         } else if (anim.name === 'attackLight3') {
           frame = pickFrame(act, 7, act[6]);
@@ -174,7 +235,7 @@ export function drawHero(
           frame = pickFrame(act, 7, act[6]);
           offsetY = 3;
         } else if (p < 0.42) {
-          frame = pickFrame(act, 5, act[6]);
+          frame = comboOk ? pickFrame(pack.heroCombatCombos, 0, act[5]) : pickFrame(act, 5, act[6]);
           offsetX = -4;
         } else {
           frame = pickFrame(act, 7, act[6]);
@@ -468,6 +529,8 @@ export function drawHero(
         ? 2
         : weaponId === 'lantern_scythe'
         ? 3
+        : weaponId === 'lucifer_staff'
+        ? 4
         : 0;
     const isAttacking =
       anim.name === 'attackLight' ||
@@ -475,9 +538,15 @@ export function drawHero(
       anim.name === 'attackLight3' ||
       anim.name === 'attackDash' ||
       anim.name === 'attackHeavy' ||
-      anim.name === 'attackPlunge';
+      anim.name === 'attackPlunge' ||
+      anim.name === 'soulFireAttack';
 
-    if (isAttacking && pack.weaponIcons[weaponIdx]) {
+    // Lucifer's Staff already draws baked directly into hero's hands on its dedicated frames
+    const usingBakedWeaponFrame =
+      (weaponId === 'lucifer_staff' && pack.luciferStaff.length >= 7) ||
+      (anim.name === 'soulFireAttack' && pack.heroCombatCombos.length >= 8);
+
+    if (isAttacking && !usingBakedWeaponFrame && pack.weaponIcons[weaponIdx]) {
       const wf = pack.weaponIcons[weaponIdx];
       const isHeavyMove = anim.name === 'attackHeavy' || anim.name === 'attackPlunge';
       const dur = isHeavyMove ? weapon.heavyDuration : weapon.lightDuration;
@@ -1396,7 +1465,26 @@ export function drawProp(
       break;
     }
     case 'clock': {
-      // Grand gothic pendulum clock with stopped hands & ornate pediment
+      // Upgraded pixel-art gothic grandfather clock (worldPropsB[5]) with stopped 10:15 dial
+      const packClock = getSpritePack();
+      if (packClock.worldPropsB[5] && packClock.worldPropsB[5].h > 10) {
+        const f = packClock.worldPropsB[5];
+        ctx.fillStyle = 'rgba(0,0,0,0.48)';
+        ctx.fillRect(x - 6, y + h - 4, w + 12, 8);
+        const s = (h * 1.04) / f.h;
+        const dw = Math.round(f.w * s);
+        const dh = Math.round(f.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(f.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 2), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        // Subtle brass gleam on pendulum bay
+        const gleam = 0.16 + Math.sin(time * 2.1) * 0.06;
+        ctx.fillStyle = `rgba(245, 224, 168, ${gleam})`;
+        ctx.fillRect(x + w / 2 - 2, y + h - 48, 4, 4);
+        break;
+      }
+      // Fallback before sheet loads
       ctx.fillStyle = 'rgba(0,0,0,0.48)';
       ctx.fillRect(x - 6, y + h - 4, w + 12, 8);
       px(ctx, x - 4, y + h - 18, w + 8, 18, '#231c18');
@@ -1706,42 +1794,82 @@ export function drawProp(
       break;
     }
     case 'door':
-    case 'exitDoor':
+    case 'exitDoor': {
+      drawThemedDoor(ctx, areaId, x, y, w, h, prop.locked !== false, doorOpenProgress, time, false);
+      break;
+    }
     case 'whiteDoor': {
-      drawThemedDoor(
-        ctx,
-        areaId,
-        x,
-        y,
-        w,
-        h,
-        prop.locked !== false,
-        doorOpenProgress,
-        time,
-        kind === 'whiteDoor'
-      );
+      const packDoor = getSpritePack();
+      if (packDoor.worldPropsB[7] && packDoor.worldPropsB[7].h > 10) {
+        const glowR = Math.max(w, h) * (0.95 + Math.sin(time * 2.4) * 0.06);
+        const dg = ctx.createRadialGradient(x + w / 2, y + h / 2, 10, x + w / 2, y + h / 2, glowR);
+        dg.addColorStop(0, 'rgba(255, 252, 240, 0.72)');
+        dg.addColorStop(0.5, 'rgba(220, 232, 255, 0.24)');
+        dg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = dg;
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + h / 2, glowR, 0, Math.PI * 2);
+        ctx.fill();
+        const f = packDoor.worldPropsB[7];
+        const s = (h * 1.06) / f.h;
+        const dw = Math.round(f.w * s);
+        const dh = Math.round(f.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(f.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 2), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
+      drawThemedDoor(ctx, areaId, x, y, w, h, prop.locked !== false, doorOpenProgress, time, true);
       break;
     }
     case 'shrine': {
-      // Gothic carved memory shrine with glowing pale flame
-      px(ctx, x - 4, y + h - 14, w + 8, 14, '#242933');
-      px(ctx, x + 6, y + 18, w - 12, h - 32, '#333947');
-      px(ctx, x + 2, y + 6, w - 4, 16, '#444c5e');
+      const packP = getSpritePack();
       const flick = Math.sin(time * 7 + x) * 4;
-      const sg = ctx.createRadialGradient(x + w / 2, y + 26, 2, x + w / 2, y + 26, 38 + flick);
-      sg.addColorStop(0, 'rgba(202, 224, 248, 0.5)');
+      const sg = ctx.createRadialGradient(x + w / 2, y + h * 0.34, 2, x + w / 2, y + h * 0.34, 48 + flick);
+      sg.addColorStop(0, 'rgba(186, 224, 255, 0.56)');
       sg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.arc(x + w / 2, y + 26, 38 + flick, 0, Math.PI * 2);
+      ctx.arc(x + w / 2, y + h * 0.34, 48 + flick, 0, Math.PI * 2);
       ctx.fill();
+      const pf = packP.worldPropsA[0];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.08) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 2), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
+      px(ctx, x - 4, y + h - 14, w + 8, 14, '#242933');
+      px(ctx, x + 6, y + 18, w - 12, h - 32, '#333947');
+      px(ctx, x + 2, y + 6, w - 4, 16, '#444c5e');
       px(ctx, x + w / 2 - 4, y + 22, 8, 12, '#dcecf7');
       break;
     }
     case 'cage': {
-      // Hanging iron prison cage swaying softly on chain
+      const packP = getSpritePack();
       const sway = Math.sin(time * 1.4 + x * 0.03) * 4;
-      px(ctx, x + w / 2 - 1 + sway * 0.4, y - 140, 2, 140, '#3a3c45');
+      // Detailed chain line down to cage
+      for (let cy = y - 140; cy < y + 4; cy += 10) {
+        const ox = sway * ((cy - (y - 140)) / 140);
+        px(ctx, x + w / 2 - 2 + ox, cy, 4, 7, '#2d313a');
+        px(ctx, x + w / 2 - 1 + ox, cy + 1, 2, 4, '#565d6b');
+      }
+      const pf = packP.worldPropsA[1];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.12) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2 + sway), Math.round(y + h - dh), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       px(ctx, x + sway, y, w, 6, '#2e3038');
       px(ctx, x + sway, y + h - 6, w, 6, '#2e3038');
       for (let bx = 0; bx < w; bx += 9) {
@@ -1750,6 +1878,17 @@ export function drawProp(
       break;
     }
     case 'well': {
+      const pf = getSpritePack().worldPropsA[2];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.18) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 3), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       px(ctx, x, y + 24, w, h - 24, '#2f343d');
       px(ctx, x - 4, y + 20, w + 8, 8, '#4a5260');
       px(ctx, x + 4, y, 6, 26, '#3b2e24');
@@ -1758,66 +1897,189 @@ export function drawProp(
       break;
     }
     case 'grave': {
+      const pf = getSpritePack().worldPropsA[3];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.12) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 3), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       px(ctx, x - 3, y + h - 8, w + 6, 8, '#212529');
       px(ctx, x + 3, y + 10, w - 6, h - 18, '#3d434d');
       px(ctx, x + 6, y + 2, w - 12, 10, '#4c535f');
-      px(ctx, x + w / 2 - 1, y + 16, 2, 18, '#23272e');
-      px(ctx, x + w / 2 - 6, y + 22, 12, 2, '#23272e');
       break;
     }
     case 'banner': {
-      const sway = Math.sin(time * 2.2 + x * 0.04) * 5;
+      const sway = Math.sin(time * 2.2 + x * 0.04) * 0.032;
+      const pf = getSpritePack().worldPropsA[4];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.08) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        ctx.save();
+        ctx.translate(Math.round(x + w / 2), Math.round(y));
+        ctx.rotate(sway);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(-dw / 2), 0, dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        ctx.restore();
+        break;
+      }
+      const sw = Math.sin(time * 2.2 + x * 0.04) * 5;
       px(ctx, x - 4, y, w + 8, 6, '#594b3b');
       ctx.fillStyle = '#472529';
       ctx.beginPath();
       ctx.moveTo(x, y + 6);
       ctx.lineTo(x + w, y + 6);
-      ctx.lineTo(x + w + sway, y + h);
-      ctx.lineTo(x + w / 2 + sway * 0.8, y + h - 18);
-      ctx.lineTo(x + sway, y + h);
+      ctx.lineTo(x + w + sw, y + h);
+      ctx.lineTo(x + w / 2 + sw * 0.8, y + h - 18);
+      ctx.lineTo(x + sw, y + h);
       ctx.closePath();
       ctx.fill();
-      px(ctx, x + w / 2 - 2 + sway * 0.3, y + 18, 4, h * 0.45, '#b89f6d');
       break;
     }
     case 'hangingDoor': {
-      const sway = Math.sin(time * 1.4 + x * 0.02) * 4;
-      px(ctx, x + sway, y, w, h, '#1b1d24');
-      px(ctx, x + 4 + sway, y + 4, w - 8, h - 8, '#2b2f3b');
-      px(ctx, x + w - 10 + sway, y + h / 2, 4, 4, '#cfd6df');
+      const sway = Math.sin(time * 1.4 + x * 0.02) * 0.035;
+      const pf = getSpritePack().worldPropsB[0];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.06) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        ctx.save();
+        ctx.translate(Math.round(x + w / 2), Math.round(y));
+        ctx.rotate(sway);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(-dw / 2), 0, dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        ctx.restore();
+        break;
+      }
+      const sw = Math.sin(time * 1.4 + x * 0.02) * 4;
+      px(ctx, x + sw, y, w, h, '#1b1d24');
+      px(ctx, x + 4 + sw, y + 4, w - 8, h - 8, '#2b2f3b');
       break;
     }
     case 'mirror': {
+      const pf = getSpritePack().worldPropsA[5];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.08) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const mg = ctx.createRadialGradient(x + w / 2, y + h * 0.45, 4, x + w / 2, y + h * 0.45, w * 1.15);
+        mg.addColorStop(0, 'rgba(176, 212, 245, 0.22)');
+        mg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + h * 0.45, w * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 2), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       px(ctx, x, y, w, h, '#3a4150');
       px(ctx, x + 3, y + 3, w - 6, h - 6, '#8ea4bd');
-      px(ctx, x + 6, y + 10, 4, h - 18, '#d4e2f0');
-      px(ctx, x + w / 2, y + 8, 2, h - 14, '#1b1e26');
       break;
     }
     case 'cart': {
+      const pf = getSpritePack().worldPropsB[1];
+      if (pf && pf.h > 10) {
+        const s = Math.max(w / pf.w, (h * 1.1) / pf.h);
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 3), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       px(ctx, x, y + 10, w, h - 22, '#3d3026');
       px(ctx, x + 6, y + h - 20, 18, 18, '#241c17');
       px(ctx, x + w - 24, y + h - 20, 18, 18, '#241c17');
-      px(ctx, x + 10, y + 2, w - 24, 10, '#59483a');
       break;
     }
     case 'statue': {
+      const pf = getSpritePack().worldPropsA[6];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.08) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 3), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       px(ctx, x, y + h - 16, w, 16, '#4c4654');
       px(ctx, x + 8, y + 18, w - 16, h - 34, '#6b6375');
       px(ctx, x + 12, y, w - 24, 18, '#7c7388');
       break;
     }
     case 'chain': {
-      for (let cy = y; cy < y + h; cy += 12) {
-        px(ctx, x + (cy % 24 === 0 ? 1 : 2), cy, 4, 9, '#444044');
+      // Shaded gothic iron chain links with specular rim highlights
+      for (let cy = y; cy < y + h; cy += 10) {
+        const alt = Math.floor((cy - y) / 10) % 2 === 0;
+        if (alt) {
+          px(ctx, x + 1, cy, 5, 11, '#1b1d24');
+          px(ctx, x + 2, cy + 1, 3, 9, '#3e434f');
+          px(ctx, x + 2, cy + 2, 1, 5, '#737b8d');
+        } else {
+          px(ctx, x + 2, cy, 3, 11, '#262933');
+          px(ctx, x + 3, cy + 1, 1, 9, '#5b6273');
+        }
       }
       break;
     }
     case 'pillar': {
+      const pf = getSpritePack().worldPropsB[6];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.03) / pf.h;
+        const dw = Math.max(w * 1.08, Math.round(pf.w * s));
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 2), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       px(ctx, x, y, w, h, '#1d1f26');
       px(ctx, x + 4, y, 5, h, '#2c303a');
       px(ctx, x - 4, y, w + 8, 10, '#2a2d36');
       px(ctx, x - 4, y + h - 10, w + 8, 10, '#2a2d36');
+      break;
+    }
+    case 'lantern': {
+      const packP = getSpritePack();
+      const flick = Math.sin(time * 9 + x * 0.17) * 5;
+      const ly = y + h * 0.24;
+      const lg = ctx.createRadialGradient(x + w / 2, ly, 3, x + w / 2, ly, 68 + flick);
+      lg.addColorStop(0, 'rgba(255, 206, 122, 0.48)');
+      lg.addColorStop(0.5, 'rgba(220, 128, 48, 0.16)');
+      lg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(x + w / 2, ly, 68 + flick, 0, Math.PI * 2);
+      ctx.fill();
+      const pf = packP.worldPropsB[4];
+      if (pf && pf.h > 10) {
+        const s = (Math.max(h, 68) * 1.08) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 3), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
+      px(ctx, x + w / 2 - 2, y + 10, 4, h - 10, '#2a2623');
+      px(ctx, x + w / 2 - 6, y, 12, 14, '#f5c76e');
       break;
     }
     case 'torch': {
@@ -1877,6 +2139,17 @@ export function drawProp(
       break;
     }
     case 'tree': {
+      const pf = getSpritePack().worldPropsB[2];
+      if (pf && pf.h > 10) {
+        const s = (h * 1.15) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 5), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       const tx = x + w / 2;
       const sway = Math.sin(time * 1.1 + x * 0.02) * 3;
       px(ctx, tx - 28, y + h - 8, 56, 8, '#0f1113');
@@ -1889,8 +2162,6 @@ export function drawProp(
       ctx.quadraticCurveTo(tx + 12, y + h * 0.58, tx + 14, y + h - 18);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#262b30';
-      ctx.fillRect(tx - 5, y + 48, 3, h - 72);
       ctx.strokeStyle = '#14171a';
       ctx.lineCap = 'round';
       ctx.lineWidth = 6;
@@ -1899,39 +2170,48 @@ export function drawProp(
       ctx.quadraticCurveTo(tx - 32, y + 44, tx - 56 + sway, y + 26);
       ctx.moveTo(tx + 4, y + 54);
       ctx.quadraticCurveTo(tx + 34, y + 34, tx + 62 + sway, y + 18);
-      ctx.moveTo(tx - 2, y + 40);
-      ctx.quadraticCurveTo(tx - 14, y + 16, tx - 30 + sway, y - 6);
-      ctx.moveTo(tx + 3, y + 38);
-      ctx.quadraticCurveTo(tx + 20, y + 12, tx + 34 + sway, y - 4);
       ctx.stroke();
-      px(ctx, tx - 46 + sway, y + 30, 3, 22, 'rgba(66, 80, 62, 0.75)');
-      px(ctx, tx + 42 + sway, y + 26, 3, 26, 'rgba(66, 80, 62, 0.72)');
       break;
     }
     case 'ruinArch': {
+      const pf = getSpritePack().worldPropsA[7];
+      if (pf && pf.h > 10) {
+        const s = Math.max(w / pf.w, (h * 1.08) / pf.h);
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(x + (w - dw) / 2), Math.round(y + h - dh + 4), dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        break;
+      }
       const colW = 20;
       px(ctx, x - 4, y + h - 12, colW + 8, 12, '#1f2329');
       px(ctx, x + w - colW - 4, y + h - 12, colW + 8, 12, '#1f2329');
       px(ctx, x, y + 34, colW, h - 46, '#232730');
       px(ctx, x + w - colW, y + 34, colW, h - 46, '#232730');
-      ctx.fillStyle = '#252933';
-      ctx.beginPath();
-      ctx.moveTo(x - 4, y + 42);
-      ctx.quadraticCurveTo(x, y, x + w / 2, y - 6);
-      ctx.quadraticCurveTo(x + w, y, x + w + 4, y + 42);
-      ctx.lineTo(x + w - colW + 2, y + 42);
-      ctx.quadraticCurveTo(x + w - colW, y + 20, x + w / 2, y + 16);
-      ctx.quadraticCurveTo(x + colW, y + 20, x + colW - 2, y + 42);
-      ctx.closePath();
-      ctx.fill();
-      px(ctx, x + w / 2 - 7, y - 8, 14, 18, '#343a47');
-      px(ctx, x + 12, y + 22, 4, 16, 'rgba(72, 88, 68, 0.7)');
       break;
     }
     case 'reeds': {
-      const sway = Math.sin(time * 2.2 + x * 0.05) * 4;
+      const pf = getSpritePack().worldPropsB[3];
+      const sway = Math.sin(time * 2.2 + x * 0.05) * 0.038;
+      if (pf && pf.h > 10) {
+        const s = (Math.max(h, 46) * 1.08) / pf.h;
+        const dw = Math.round(pf.w * s);
+        const dh = Math.round(pf.h * s);
+        ctx.save();
+        ctx.translate(Math.round(x + w / 2), Math.round(y + h + 3));
+        ctx.rotate(sway);
+        const prev = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(pf.canvas, Math.round(-dw / 2), -dh, dw, dh);
+        ctx.imageSmoothingEnabled = prev;
+        ctx.restore();
+        break;
+      }
+      const sw = Math.sin(time * 2.2 + x * 0.05) * 4;
       for (let i = 0; i < 4; i++) {
-        px(ctx, x + i * 7 + sway * 0.4, y + h - 22 - (i % 2) * 8, 2, 22 + (i % 2) * 8, '#313d30');
+        px(ctx, x + i * 7 + sw * 0.4, y + h - 22 - (i % 2) * 8, 2, 22 + (i % 2) * 8, '#313d30');
       }
       break;
     }
@@ -2096,6 +2376,8 @@ export function drawWeaponPickup(
       ? 2
       : weaponId === 'lantern_scythe'
       ? 3
+      : weaponId === 'lucifer_staff'
+      ? 4
       : 0;
   ctx.translate(0, -52 + floatY);
   if (pack.weaponIcons[weaponIdx]) {

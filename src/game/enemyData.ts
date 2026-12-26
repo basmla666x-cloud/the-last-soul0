@@ -42,7 +42,7 @@ export const ENEMY_PROFILES: Record<EnemyKind, EnemyProfile> = {
     attackCooldown: 1.35,
     attackRange: 110,
     hitRangeBonus: 14,
-    baseDamage: 12,
+    baseDamage: 14,
     defense: 0,
     soulDrops: 2,
     flying: false,
@@ -60,7 +60,7 @@ export const ENEMY_PROFILES: Record<EnemyKind, EnemyProfile> = {
     attackCooldown: 0,
     attackRange: 220, // flee trigger radius
     hitRangeBonus: 0,
-    baseDamage: 8,
+    baseDamage: 10,
     defense: 0,
     soulDrops: 2,
     flying: true,
@@ -78,7 +78,7 @@ export const ENEMY_PROFILES: Record<EnemyKind, EnemyProfile> = {
     attackCooldown: 1.35,
     attackRange: 290,
     hitRangeBonus: 14,
-    baseDamage: 14,
+    baseDamage: 17,
     defense: 0,
     soulDrops: 3,
     flying: false,
@@ -96,7 +96,7 @@ export const ENEMY_PROFILES: Record<EnemyKind, EnemyProfile> = {
     attackCooldown: 2.2,
     attackRange: 380,
     hitRangeBonus: 0,
-    baseDamage: 13,
+    baseDamage: 15,
     defense: 0,
     soulDrops: 2,
     flying: true,
@@ -118,7 +118,7 @@ export const ENEMY_PROFILES: Record<EnemyKind, EnemyProfile> = {
     attackCooldown: 1.8,
     attackRange: 110,
     hitRangeBonus: 30,
-    baseDamage: 18,
+    baseDamage: 22,
     defense: 0,
     soulDrops: 4,
     flying: false,
@@ -138,12 +138,12 @@ export interface BossDamageProfile {
  * Boss 2 (Greed) and Boss 4 (Apathy) are noticeably stronger with heavy close/far punish attacks.
  */
 export const BOSS_DAMAGE_TABLE: Record<BossId, BossDamageProfile> = {
-  denial: { level: 1, melee: 16, heavy: 20, projectile: 13, hazard: 15 },
-  greed: { level: 2, melee: 26, heavy: 31, projectile: 21, hazard: 26 },
-  envy: { level: 3, melee: 27, heavy: 32, projectile: 22, hazard: 27 },
-  apathy: { level: 4, melee: 33, heavy: 38, projectile: 27, hazard: 32 },
-  wrath: { level: 5, melee: 36, heavy: 42, projectile: 29, hazard: 36 },
-  despair: { level: 6, melee: 39, heavy: 45, projectile: 31, hazard: 39 },
+  denial: { level: 1, melee: 19, heavy: 24, projectile: 15, hazard: 18 },
+  greed: { level: 2, melee: 29, heavy: 35, projectile: 24, hazard: 29 },
+  envy: { level: 3, melee: 31, heavy: 37, projectile: 25, hazard: 31 },
+  apathy: { level: 4, melee: 37, heavy: 43, projectile: 31, hazard: 36 },
+  wrath: { level: 5, melee: 41, heavy: 48, projectile: 33, hazard: 41 },
+  despair: { level: 6, melee: 45, heavy: 52, projectile: 36, hazard: 45 },
 };
 
 export function getBossDamage(

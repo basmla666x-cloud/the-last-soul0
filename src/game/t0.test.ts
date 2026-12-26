@@ -88,10 +88,10 @@ test('T0: ENEMY_PROFILES and BOSS_DAMAGE_TABLE preserve exact original combat st
 
   assert.equal(getSoulDropCount('boss'), 10);
   assert.equal(getSoulDropCount('sentinel'), 4);
-  assert.equal(getAreaEnemyDamage('watcher', 1), 12);
-  assert.equal(getAreaEnemyDamage('sentinel', 6), Math.round(18 + 5 * 2.5));
-  assert.equal(getBossDamage('denial', 'melee', 1), 16);
-  assert.equal(getBossDamage('despair', 'heavy', 4), Math.round(45 * 1.18));
+  assert.equal(getAreaEnemyDamage('watcher', 1), 14);
+  assert.equal(getAreaEnemyDamage('sentinel', 6), Math.round(22 + 5 * 2.5));
+  assert.equal(getBossDamage('denial', 'melee', 1), 19);
+  assert.equal(getBossDamage('despair', 'heavy', 4), Math.round(52 * 1.18));
 });
 
 test('T0: all BACKDROP_PATHS image assets exist on disk', () => {

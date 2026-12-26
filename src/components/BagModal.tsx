@@ -99,18 +99,23 @@ export const BagModal: React.FC<{
 
       {/* Tab 1: Weapons Arsenal */}
       {tab === 'weapons' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
           {WEAPON_ORDER.map((wid) => {
             const w = WEAPONS[wid];
             const unlocked = hud.unlockedWeapons.includes(wid);
             const active = hud.activeWeaponId === wid;
             const url = weaponUrls[wid];
+            const isLegendary = wid === 'lucifer_staff';
             return (
               <div
                 key={wid}
-                className={`p-3 border transition-colors flex flex-col justify-between gap-2 ${
+                className={`p-2.5 border transition-colors flex flex-col justify-between gap-1.5 ${
+                  isLegendary ? 'sm:col-span-2' : ''
+                } ${
                   active
-                    ? 'border-[#e8dfc8] bg-[#1a1e28]'
+                    ? isLegendary
+                      ? 'border-[#e0a268] bg-[#1f171a]'
+                      : 'border-[#e8dfc8] bg-[#1a1e28]'
                     : unlocked
                     ? 'border-[#d6cfc2]/22 bg-[#12151c]'
                     : 'border-[#d6cfc2]/10 bg-[#0d0f14] opacity-55'
@@ -146,7 +151,7 @@ export const BagModal: React.FC<{
                         <p className="text-[11px] text-[#9ec4e6] mt-0.5 leading-snug">
                           {isRtl ? w.perkAr : w.perkEn}
                         </p>
-                        <p className="text-[10px] text-[#989389] mt-1 leading-snug line-clamp-2">
+                        <p className="text-[10px] text-[#989389] mt-1 leading-snug line-clamp-3">
                           {isRtl ? w.loreAr : w.loreEn}
                         </p>
                       </>

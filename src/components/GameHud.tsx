@@ -254,23 +254,50 @@ export const GameHud: React.FC<GameHudProps> = ({
               />
             </div>
 
-            {/* Soul bar */}
+            {/* Soul bar (blazes crimson-violet during Soul Resonance!) */}
             <div className="flex items-baseline justify-between gap-2 leading-none pt-0.5">
-              <span className="text-[9px] lg:text-[10px] tracking-[0.14em] text-[#b4cde3] font-medium">
-                {ui.soulLabel}
+              <span
+                className={`text-[9px] lg:text-[10px] tracking-[0.14em] font-medium ${
+                  hud.soulResonanceActive ? 'text-[#ff9fb0]' : 'text-[#b4cde3]'
+                }`}
+              >
+                {hud.soulResonanceActive
+                  ? isRtl
+                    ? 'رنين الروح'
+                    : 'SOUL RESONANCE'
+                  : ui.soulLabel}
               </span>
-              <span className="text-[10px] lg:text-[11px] font-mono tabular-nums text-[#d8e8f8]">
-                {hud.soul}
+              <span
+                className={`text-[10px] lg:text-[11px] font-mono tabular-nums ${
+                  hud.soulResonanceActive ? 'text-[#ffd4dc]' : 'text-[#d8e8f8]'
+                }`}
+              >
+                {hud.soulResonanceActive
+                  ? `${Math.round((hud.soulResonanceRatio ?? 0) * 100)}%`
+                  : hud.soul}
               </span>
             </div>
-            <div className="relative h-1.5 w-full bg-[#07090d]/70 border border-[#9ac0e3]/28 overflow-hidden">
+            <div
+              className={`relative h-1.5 w-full bg-[#07090d]/70 border overflow-hidden ${
+                hud.soulResonanceActive ? 'border-[#ff5c72]/80' : 'border-[#9ac0e3]/28'
+              }`}
+            >
               <div
-                className="absolute inset-y-0 start-0 bg-[#8ec2f0]"
-                style={{ width: `${soulPct}%` }}
+                className="absolute inset-y-0 start-0 transition-all duration-100"
+                style={{
+                  width: `${
+                    hud.soulResonanceActive
+                      ? Math.max(0, Math.min(100, (hud.soulResonanceRatio ?? 0) * 100))
+                      : soulPct
+                  }%`,
+                  background: hud.soulResonanceActive
+                    ? 'linear-gradient(90deg, #b5179e 0%, #e63946 65%, #ffbe5c 100%)'
+                    : '#8ec2f0',
+                }}
               />
             </div>
 
-            {/* Souls counter + Lantern bonus + Mend cue */}
+            {/* Souls counter + Lantern bonus + Mend & Parry cues */}
             <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-mono tabular-nums pointer-events-auto leading-none">
               <div className="flex items-center gap-1 text-[#b8dffb]">
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#c9eaff]" />
@@ -287,19 +314,29 @@ export const GameHud: React.FC<GameHudProps> = ({
                   </span>
                 )}
               </div>
-              {hud.canMend && (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onMend();
-                  }}
-                  className="text-[#f8da94] hover:underline cursor-pointer"
+              <div className="flex items-center gap-2">
+                <span
+                  data-testid="hud-parry-cue"
+                  className={`text-[9px] tracking-[0.08em] ${
+                    hud.parryActive ? 'text-[#ffe699]' : 'text-[#c9d2df]/65'
+                  }`}
                 >
-                  [F] {ui.mendAction}
-                </button>
-              )}
+                  [C] {isRtl ? 'صدّ' : 'PARRY'}
+                </span>
+                {hud.canMend && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onMend();
+                    }}
+                    className="text-[#f8da94] hover:underline cursor-pointer"
+                  >
+                    [F] {ui.mendAction}
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Direct Tap-to-Switch Real-Art Weapon Icons (transparent floating slots) */}
@@ -328,7 +365,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                     }}
                     className={`w-8 h-8 lg:w-8 lg:h-8 flex items-center justify-center border transition-transform active:scale-90 cursor-pointer touch-manipulation ${
                       active
-                        ? 'border-[#f4e8ca] bg-[#e6d5b2]/18 scale-105'
+                        ? wid === 'lucifer_staff'
+                          ? 'border-[#ff7b54] bg-[#781726]/38 scale-105'
+                          : 'border-[#f4e8ca] bg-[#e6d5b2]/18 scale-105'
                         : 'border-[#d6cfc2]/28 bg-[#0b0e14]/35 hover:border-[#e8dfc8]/65 opacity-75 hover:opacity-100'
                     }`}
                   >
@@ -345,6 +384,43 @@ export const GameHud: React.FC<GameHudProps> = ({
                 );
               })}
             </div>
+
+            {/* Dedicated Lucifer's Staff — Infernal Judgment Charge Meter (exactly 1 cast per 10 souls) */}
+            {(hud.activeWeaponId === 'lucifer_staff' || (hud.unlockedWeapons.includes('lucifer_staff') && hud.infernalReady)) && (
+              <div
+                data-testid="hud-infernal-meter"
+                className="flex flex-col gap-0.5 pt-1 max-w-[178px]"
+              >
+                <div className="flex items-center justify-between text-[9px] font-mono leading-none">
+                  <span className={hud.infernalReady ? 'text-[#ffd07a] tracking-[0.08em]' : 'text-[#e09ca8]'}>
+                    {hud.infernalReady
+                      ? isRtl
+                        ? '[G] الحكم الجحيمي جاهز'
+                        : '[G] INFERNAL JUDGMENT'
+                      : isRtl
+                      ? 'شحن الجحيم'
+                      : 'INFERNAL CHARGE'}
+                  </span>
+                  <span className="text-[#ffd4c2] tabular-nums">
+                    {hud.infernalSouls ?? 0}/{hud.infernalSoulCost ?? 10}
+                  </span>
+                </div>
+                <div className="relative h-1.5 w-full bg-[#12070c]/85 border border-[#e63946]/45 overflow-hidden">
+                  <div
+                    className="absolute inset-y-0 start-0 transition-all duration-150"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        ((hud.infernalSouls ?? 0) / Math.max(1, hud.infernalSoulCost ?? 10)) * 100
+                      )}%`,
+                      background: hud.infernalReady
+                        ? 'linear-gradient(90deg, #ff3b3b 0%, #ff9933 65%, #ffe699 100%)'
+                        : 'linear-gradient(90deg, #6b1d3d 0%, #c92a3e 100%)',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

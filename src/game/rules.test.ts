@@ -165,8 +165,8 @@ test('formatPlaytime renders tabular mm:ss and hh:mm:ss strings', () => {
   assert.equal(formatPlaytime(3665), '1:01:05');
 });
 
-test('all 4 lore weapons are balanced with bilingual names and unique perks', () => {
-  assert.equal(WEAPON_ORDER.length, 4);
+test('all 5 lore weapons are balanced with bilingual names and unique perks', () => {
+  assert.equal(WEAPON_ORDER.length, 5);
   for (const id of WEAPON_ORDER) {
     const w = WEAPONS[id];
     assert.ok(w, `Missing weapon ${id}`);
@@ -179,6 +179,8 @@ test('all 4 lore weapons are balanced with bilingual names and unique perks', ()
   assert.equal(WEAPONS.mirror_shard.breaksShieldOnLight, true);
   assert.ok(WEAPONS.bell_hammer.heavyDamage > WEAPONS.ashen_blade.heavyDamage);
   assert.ok(WEAPONS.lantern_scythe.lifesteal > 0);
+  assert.equal(WEAPONS.lucifer_staff.breaksShieldOnLight, true);
+  assert.ok(WEAPONS.lucifer_staff.reach >= 85);
 });
 
 test('every puzzle gate has matching puzzle nodes and valid weapon pickups exist', () => {
@@ -200,7 +202,7 @@ test('every puzzle gate has matching puzzle nodes and valid weapon pickups exist
       totalPickups += 1;
     }
   }
-  assert.equal(totalPickups, 3);
+  assert.equal(totalPickups, 4);
 });
 
 test('expanded world bounds encompass boss arenas and dialogues remain grounded and concise', () => {

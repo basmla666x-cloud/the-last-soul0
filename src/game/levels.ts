@@ -1980,6 +1980,15 @@ export const AREAS: Record<AreaId, AreaDef> = {
         "hitToActivate": true
       }
     ],
+    "weaponPickups": [
+      {
+        "id": "wp_lucifer_staff",
+        "weaponId": "lucifer_staff",
+        "x": 265,
+        "y": 520,
+        "dialogueId": "pickup_lucifer_staff"
+      }
+    ],
     "checkpoints": [
       {
         "id": "cp_valley_1",

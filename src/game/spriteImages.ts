@@ -35,10 +35,23 @@ export interface SpriteSheetPack {
   /** T1 unified true-alpha PNG Mother & Love sheets (model-sheet locked) */
   motherV2: ExtractedFrame[]; // 0=idle,1=blink,2=walkA,3=walkB,4=reach,5=kneelComfort,6=heartSmile,7=wave
   loveV2: ExtractedFrame[]; // 0=idle,1=blink,2=walkA,3=walkB,4=reach,5=sorrow,6=heartSmile,7=wave
-  /** 4 weapon art illustrations: 0=ashen_blade, 1=mirror_shard, 2=bell_hammer, 3=lantern_scythe */
+  /** 5 weapon art illustrations: 0=ashen_blade, 1=mirror_shard, 2=bell_hammer, 3=lantern_scythe, 4=lucifer_staff */
   weaponIcons: ExtractedFrame[];
   /** Cached PNG data URLs for React HUD weapon slots */
-  weaponIconUrls: Partial<Record<'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe', string>>;
+  weaponIconUrls: Partial<
+    Record<'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe' | 'lucifer_staff', string>
+  >;
+  /** 8 sequential Lucifer's Staff frames: 0=icon, 1=idle, 2=windup, 3=lunge, 4=raiseStart, 5=raisePeak, 6=channel, 7=darkFireWave */
+  luciferStaff: ExtractedFrame[];
+  /** 8 sequential combat combo/parry/resonance hero frames: 0=windup, 1=crossSlash, 2=spinFinisher, 3=plunge, 4=parryGuard, 5=parryDeflect, 6=soulFireStrike, 7=recovery */
+  heroCombatCombos: ExtractedFrame[];
+  /** 8 pixel-art gothic prop sprites A: 0=shrine, 1=cage, 2=well, 3=grave, 4=banner, 5=mirror, 6=statue, 7=ruinArch */
+  worldPropsA: ExtractedFrame[];
+  /** 8 pixel-art gothic prop sprites B: 0=hangingDoor, 1=cart, 2=tree, 3=reeds, 4=lantern, 5=clock, 6=pillar, 7=whiteDoor */
+  worldPropsB: ExtractedFrame[];
+  /** Seamless 2x4 biome ground tilesets (opaque full-bleed) */
+  groundTilesNature?: HTMLImageElement;
+  groundTilesGothic?: HTMLImageElement;
   /** Cached transparent PNG bust portrait of the hero facing right */
   heroPortraitUrl?: string;
   /** Cached transparent PNG bust portraits for live dialogue box */
@@ -179,6 +192,12 @@ export const SPRITE_SHEET_URLS = {
   nfBossesSovereigns: '/src/assets/images/nf_bosses_sovereigns.png',
   nfBgHospital: '/src/assets/images/nf_bg_hospital_city_1797979390097.jpg',
   nfBgCathedral: '/src/assets/images/nf_bg_factory_cathedral_1797979390240.jpg',
+  luciferStaff: '/src/assets/images/lucifer_staff_sheet_1798277696418.jpg',
+  heroCombatCombos: '/src/assets/images/hero_combat_combos_1798277696025.jpg',
+  groundTilesNature: '/src/assets/images/ground_tiles_nature_1798277697727.jpg',
+  groundTilesGothic: '/src/assets/images/ground_tiles_gothic_1798277698235.jpg',
+  worldPropsA: '/src/assets/images/world_props_a_1798277700513.jpg',
+  worldPropsB: '/src/assets/images/world_props_b_1798277699596.jpg',
 } as const;
 
 let cachedPack: SpriteSheetPack | null = null;
@@ -596,6 +615,10 @@ export function getSpritePack(): SpriteSheetPack {
       doorsAct2: [],
       weaponIcons: [],
       weaponIconUrls: {},
+      luciferStaff: [],
+      heroCombatCombos: [],
+      worldPropsA: [],
+      worldPropsB: [],
       fireFrames: [],
       torchFrames: [],
       leverFrames: [],
@@ -736,6 +759,69 @@ export function getSpritePack(): SpriteSheetPack {
       if (doorsAct2Img) {
         cachedPack.doorsAct2 = slicePngSheet(doorsAct2Img, 2, 2, false);
       }
+
+      // Load Combat Overhaul, Lucifer's Staff, World Props & Seamless Ground Tilesets
+      const [
+        luciferStaffImg,
+        heroCombatCombosImg,
+        worldPropsAImg,
+        worldPropsBImg,
+        groundNatureImg,
+        groundGothicImg,
+      ] = await Promise.all([
+        loadImage(SPRITE_SHEET_URLS.luciferStaff, true),
+        loadImage(SPRITE_SHEET_URLS.heroCombatCombos, true),
+        loadImage(SPRITE_SHEET_URLS.worldPropsA),
+        loadImage(SPRITE_SHEET_URLS.worldPropsB),
+        loadImage(SPRITE_SHEET_URLS.groundTilesNature, true),
+        loadImage(SPRITE_SHEET_URLS.groundTilesGothic, true),
+      ]);
+      if (!cachedPack) return;
+      if (groundNatureImg) cachedPack.groundTilesNature = groundNatureImg;
+      if (groundGothicImg) cachedPack.groundTilesGothic = groundGothicImg;
+      if (luciferStaffImg) {
+        const staffFrames = sliceSheetByRows(luciferStaffImg, 2, 4, {
+          strictGrid: true,
+          stripGridLines: true,
+          makeFlash: true,
+          cellInset: 5,
+        }).flat();
+        cachedPack.luciferStaff = staffFrames;
+        if (staffFrames[0] && staffFrames[0].w > 4) {
+          cachedPack.weaponIcons[4] = staffFrames[0];
+          try {
+            cachedPack.weaponIconUrls.lucifer_staff = staffFrames[0].canvas.toDataURL('image/png');
+          } catch {
+            // ignore tainted canvas errors
+          }
+        }
+      }
+      await yieldToMain();
+      if (heroCombatCombosImg) {
+        cachedPack.heroCombatCombos = sliceSheetByRows(heroCombatCombosImg, 2, 4, {
+          strictGrid: true,
+          stripGridLines: true,
+          makeFlash: true,
+          cellInset: 5,
+        }).flat();
+      }
+      await yieldToMain();
+      if (worldPropsAImg) {
+        cachedPack.worldPropsA = sliceSheetByRows(worldPropsAImg, 2, 4, {
+          strictGrid: true,
+          stripGridLines: true,
+          cellInset: 5,
+        }).flat();
+      }
+      await yieldToMain();
+      if (worldPropsBImg) {
+        cachedPack.worldPropsB = sliceSheetByRows(worldPropsBImg, 2, 4, {
+          strictGrid: true,
+          stripGridLines: true,
+          cellInset: 6,
+        }).flat();
+      }
+      notifyListeners();
 
       if (heroExtraImg) {
         cachedPack.heroExtra = sliceSheetByRows(heroExtraImg, 2, 4, {
