@@ -898,11 +898,12 @@ export const AREAS: Record<AreaId, AreaDef> = {
       },
       {
         "x": 1820,
-        "y": 292,
+        "y": 206,
         "w": 210,
         "h": 18,
         "kind": "stone",
-        "oneWay": true
+        "oneWay": true,
+        "elevatorOnly": true
       },
       {
         "x": 2120,
@@ -1132,7 +1133,7 @@ export const AREAS: Record<AreaId, AreaDef> = {
         "id": "ct_l1",
         "kind": "lever",
         "x": 1920,
-        "y": 292,
+        "y": 206,
         "gateId": "city_gate",
         "hintEn": "Pull Iron Lever",
         "hintAr": "اسحب الرافعة الحديدية"
@@ -1755,11 +1756,12 @@ export const AREAS: Record<AreaId, AreaDef> = {
       },
       {
         "x": 2150,
-        "y": 282,
+        "y": 196,
         "w": 200,
         "h": 18,
         "kind": "stone",
-        "oneWay": true
+        "oneWay": true,
+        "elevatorOnly": true
       },
       {
         "x": 2410,
@@ -1963,7 +1965,7 @@ export const AREAS: Record<AreaId, AreaDef> = {
         "id": "vl_r1",
         "kind": "rune",
         "x": 2250,
-        "y": 282,
+        "y": 196,
         "gateId": "valley_rune_gate",
         "hintEn": "Awaken Moon Rune",
         "hintAr": "أيقِظ رونة القمر",
@@ -2739,11 +2741,12 @@ export const AREAS: Record<AreaId, AreaDef> = {
       },
       {
         "x": 1850,
-        "y": 290,
+        "y": 204,
         "w": 210,
         "h": 18,
         "kind": "stone",
-        "oneWay": true
+        "oneWay": true,
+        "elevatorOnly": true
       },
       {
         "x": 2150,
@@ -3001,7 +3004,7 @@ export const AREAS: Record<AreaId, AreaDef> = {
         "id": "ft_b2",
         "kind": "brazier",
         "x": 1955,
-        "y": 290,
+        "y": 204,
         "gateId": "fortress_furnace",
         "hintEn": "Ignite Furnace Seal",
         "hintAr": "أوقد ختم الموقد",

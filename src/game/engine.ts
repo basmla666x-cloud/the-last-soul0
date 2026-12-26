@@ -99,6 +99,7 @@ import {
   CHESTS_BY_AREA,
   drawChest,
   findNearbyChest,
+  isThermalChest,
   type ChestDef,
 } from './systems/chests';
 import {
@@ -365,6 +366,7 @@ export class GameEngine {
   private obstacleStates: ObstacleRuntime[] = [];
   private ladders: LadderDef[] = [];
   private elevatorStates: ElevatorRuntime[] = [];
+  private ridingElevatorId: string | null = null;
   private activeLadder: LadderDef | null = null;
   private camLookAhead = 95;
   private interactAnimTimer = 0;
@@ -1585,6 +1587,7 @@ export class GameEngine {
       this.soulOrbs = [];
       this.interactAnimTimer = 0;
       this.activeLadder = null;
+      this.ridingElevatorId = null;
       this.ladders = getAreaLadders(this.areaId);
       this.elevatorStates = getAreaElevators(this.areaId).map(createElevatorRuntime);
       this.obstacleStates = (this.area.obstacles ?? []).map((def) => ({
@@ -2640,17 +2643,29 @@ export class GameEngine {
     const pFootY = p.y + p.h;
     const pCenterX = p.x + p.w / 2;
 
-    // Step T2 interactive elevators & carry standing player smoothly
+    // Step interactive biome elevators & keep riding player firmly locked to the cab deck
     for (const el of this.elevatorStates) {
-      const wasOnCab = p.onGround && isPlayerStandingOnElevator(el, p);
+      const wasOnCab =
+        this.ridingElevatorId === el.def.id ||
+        (p.onGround && p.vy >= 0 && isPlayerStandingOnElevator(el, p));
       const step = stepElevator(el, dt);
-      if (wasOnCab && (step.dx !== 0 || step.dy !== 0)) {
-        p.x += step.dx;
-        p.y += step.dy;
+      if (wasOnCab) {
+        const pCx = p.x + p.w / 2;
+        const stillWithinX = pCx >= el.x - 10 && pCx <= el.x + el.def.w + 10;
+        if (stillWithinX && p.vy >= 0) {
+          p.x += step.dx;
+          p.y = el.y - p.h;
+          p.vy = 0;
+          p.onGround = true;
+          this.ridingElevatorId = el.moving || el.phase !== 'idle' ? el.def.id : null;
+        } else if (this.ridingElevatorId === el.def.id) {
+          this.ridingElevatorId = null;
+        }
       }
       if (step.arrived) {
         this.audio.playDoor();
-        this.spawnParticles(el.x + el.def.w / 2, el.y, 6, '#c8b68e', 60, -40, 2.2, 0.35);
+        this.addShake(0.18);
+        this.spawnParticles(el.x + el.def.w / 2, el.y, 10, '#c8b68e', 75, -45, 2.4, 0.4);
       }
     }
 
@@ -3091,11 +3106,13 @@ export class GameEngine {
         if (jumpType === 'ground') {
           p.vy = PLAYER_PHYSICS.jumpVelocity;
           p.onGround = false;
+          this.ridingElevatorId = null;
           this.audio.playJump(false);
           this.spawnParticles(p.x + p.w / 2, p.y + p.h, 5, '#6d7582', 65, 160, 2.5, 0.3);
         } else {
           p.vy = PLAYER_PHYSICS.doubleJumpVelocity;
           p.jumpsRemaining = 0;
+          this.ridingElevatorId = null;
           this.audio.playJump(true);
           this.spawnParticles(p.x + p.w / 2, p.y + p.h, 8, '#bfd9f2', 110, 40, 3, 0.35);
           p.anim = { name: 'doubleJump', frame: 0, timer: 0 };
@@ -3105,16 +3122,34 @@ export class GameEngine {
       }
     }
 
-    // Gravity
-    if (p.dashTimer <= 0) {
+    // Gravity (suppressed while firmly riding a moving elevator deck)
+    const activeRide = this.ridingElevatorId
+      ? this.elevatorStates.find((el) => el.def.id === this.ridingElevatorId)
+      : undefined;
+    if (p.dashTimer <= 0 && !(activeRide && p.vy >= 0)) {
       const g = p.vy > 0 ? PLAYER_PHYSICS.gravity * PLAYER_PHYSICS.fallGravityMult : PLAYER_PHYSICS.gravity;
       p.vy = Math.min(PLAYER_PHYSICS.maxFallSpeed, p.vy + g * dt);
     }
 
     const wasGround = p.onGround;
     const prevVy = p.vy;
-    const dropThrough = this.padDownHeld || this.virtualDownHeld || this.heldKeys.has('ArrowDown') || this.heldKeys.has('KeyS');
+    const onMovingElevator = Boolean(activeRide && activeRide.moving);
+    const dropThrough =
+      !onMovingElevator &&
+      (this.padDownHeld || this.virtualDownHeld || this.heldKeys.has('ArrowDown') || this.heldKeys.has('KeyS'));
     resolveAxisCollisions(p, dt, this.getSolids(), this.area.width, dropThrough);
+
+    // Post-collision support lock: carry rider smoothly through intermediate one-way platforms
+    if (activeRide && p.vy >= 0) {
+      const pCx = p.x + p.w / 2;
+      if (pCx >= activeRide.x - 10 && pCx <= activeRide.x + activeRide.def.w + 10) {
+        p.y = activeRide.y - p.h;
+        p.vy = 0;
+        p.onGround = true;
+      } else {
+        this.ridingElevatorId = null;
+      }
+    }
     if (this.boss && isBossArenaLocked(this.boss)) {
       clampPlayerToBossArena(p, this.boss.def.arenaMinX, this.boss.def.arenaMaxX);
     }
@@ -3847,18 +3882,26 @@ export class GameEngine {
       }
     }
 
-    // Check streamlined souls-only treasure chests (instant burst, no lore popup)
+    // Check curated Storage Containers (Soul Reliquaries & rare Thermal Energy Chests)
     const chestMatch = findNearbyChest(this.chests, this.openedChests, p);
     if (chestMatch) {
+      const thermal = isThermalChest(chestMatch);
+      const redOrbCount = thermal
+        ? Math.max(1, chestMatch.thermalOrbs ?? Math.round((chestMatch.thermalEnergy ?? SOUL_ENERGY_PER_ORB) / SOUL_ENERGY_PER_ORB))
+        : 0;
       this.openedChests.add(chestMatch.id);
       this.chestAnimTimes.set(chestMatch.id, this.time);
       p.facing = chestMatch.x >= p.x + p.w / 2 ? 1 : -1;
       p.anim = { name: 'interact', frame: 0, timer: 0 };
-      this.audio.playSoulPickup(2);
-      this.spawnSoulOrbs(chestMatch.x, chestMatch.y - 20, chestMatch.souls);
+      this.audio.playSoulPickup(thermal ? 3 : 2);
+      this.spawnSoulOrbs(chestMatch.x, chestMatch.y - 20, chestMatch.souls, redOrbCount);
       this.spawnParticles(chestMatch.x, chestMatch.y - 22, 18, '#b8e2ff', 155, -100, 3, 0.55);
+      if (thermal) {
+        this.spawnParticles(chestMatch.x, chestMatch.y - 26, 20, '#ff4d42', 180, -135, 3.4, 0.65);
+        this.addShake(0.22);
+      }
       this.floatingTexts.push({
-        x: chestMatch.x,
+        x: chestMatch.x - (thermal ? 18 : 0),
         y: chestMatch.y - 44,
         vy: -42,
         text: `+${chestMatch.souls}`,
@@ -3867,6 +3910,23 @@ export class GameEngine {
         maxLife: 0.95,
         big: true,
       });
+      if (thermal && (chestMatch.thermalEnergy ?? 0) > 0) {
+        this.floatingTexts.push({
+          x: chestMatch.x + 22,
+          y: chestMatch.y - 54,
+          vy: -48,
+          text: `+${chestMatch.thermalEnergy}%`,
+          color: '#ff6e54',
+          life: 1.1,
+          maxLife: 1.1,
+          big: true,
+        });
+        this.showToast(
+          this.settings.language === 'ar'
+            ? `صندوق طاقة حرارية · +${chestMatch.souls} أرواح · +${chestMatch.thermalEnergy}% طاقة`
+            : `Thermal Energy Chest · +${chestMatch.souls} Souls · +${chestMatch.thermalEnergy}% Energy`
+        );
+      }
       this.saveToSlot(this.activeSlot, false);
       this.pushHudSnapshot();
       return true;
@@ -3979,11 +4039,14 @@ export class GameEngine {
       }
     }
 
-    // Check interactive T2 elevators (ride or call from station)
+    // Check interactive biome elevators (ride or call from station)
     const liftMatch = findElevatorInteraction(this.elevatorStates, p);
     if (liftMatch) {
       liftMatch.runtime.targetT = liftMatch.nextTarget;
       liftMatch.runtime.moving = true;
+      if (liftMatch.mode === 'ride') {
+        this.ridingElevatorId = liftMatch.runtime.def.id;
+      }
       this.audio.playDoor();
       return true;
     }
@@ -5342,6 +5405,12 @@ export class GameEngine {
       drawCheckpointLantern(ctx, cp.x, cp.y, this.activeCheckpointIds.has(cp.id), this.time);
     }
 
+    // Interactive Biome Elevators (drawn behind sanctum puzzleNodes so hoist chains never cut across furnaces/levers)
+    for (const el of this.elevatorStates) {
+      if (Math.max(el.def.x, el.def.endX) + el.def.w < this.camX - 160 || Math.min(el.def.x, el.def.endX) > this.camX + vw + 160) continue;
+      drawElevator(ctx, el, this.time);
+    }
+
     // Interactive Environmental Puzzle Nodes (braziers, levers, moon runes, totems, mirror pillars)
     for (const node of this.area.puzzleNodes ?? []) {
       const active = this.activatedPuzzleNodes.has(node.id);
@@ -5439,14 +5508,10 @@ export class GameEngine {
       drawObstacle(ctx, ob.def, ob, this.time);
     }
 
-    // T2 Climbable Ladders & Interactive Elevators
+    // T2 Climbable Ladders
     for (const lad of this.ladders) {
       if (lad.x + lad.w < this.camX - 120 || lad.x > this.camX + vw + 120) continue;
       drawLadder(ctx, lad, this.time);
-    }
-    for (const el of this.elevatorStates) {
-      if (Math.max(el.def.x, el.def.endX) + el.def.w < this.camX - 160 || Math.min(el.def.x, el.def.endX) > this.camX + vw + 160) continue;
-      drawElevator(ctx, el, this.time);
     }
 
     // T3 Glowing Interactive Story Props (physical triggers & Wrath post-boss Memory Anchor)
@@ -5571,37 +5636,47 @@ export class GameEngine {
 
       if (pl.oneWay) {
         const packTiles = getSpritePack();
-        if (
-          drawBiomeLedgeTile(ctx, pl, this.area, {
-            nature: packTiles.groundTilesNature ?? null,
-            gothic: packTiles.groundTilesGothic ?? null,
-          })
-        ) {
-          continue;
-        }
-        // Fallback carved timber or stone ledge before tileset finishes loading
-        ctx.fillStyle = pl.kind === 'wood' ? '#2c221b' : '#232630';
-        ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-        ctx.fillStyle = pl.kind === 'wood' ? '#4a3a2d' : '#4a5060';
-        ctx.fillRect(pl.x, pl.y, pl.w, 5);
-        ctx.fillStyle = pl.kind === 'wood' ? '#634f3d' : '#666e82';
-        ctx.fillRect(pl.x + 2, pl.y, pl.w - 4, 2);
-        // Under-shadow lip
-        ctx.fillStyle = '#0d0e12';
-        ctx.fillRect(pl.x + 6, pl.y + pl.h, pl.w - 12, 4);
-        // Plank / slab joints + iron rivets
-        const seg = pl.kind === 'wood' ? 28 : 38;
-        for (let tx = pl.x + seg; tx < pl.x + pl.w - 6; tx += seg) {
-          ctx.fillStyle = 'rgba(0,0,0,0.4)';
-          ctx.fillRect(tx, pl.y, 2, pl.h);
-          ctx.fillStyle = '#8c8375';
-          ctx.fillRect(tx + 4, pl.y + 8, 2, 2);
-        }
-        if (this.areaId === 'woods' || this.areaId === 'swamp') {
-          ctx.fillStyle = 'rgba(66, 82, 62, 0.78)';
-          for (let mx = pl.x + 12; mx < pl.x + pl.w - 12; mx += 34) {
-            ctx.fillRect(mx, pl.y + pl.h - 2, 4, 6 + ((mx * 7) % 9));
+        const drewTile = drawBiomeLedgeTile(ctx, pl, this.area, {
+          nature: packTiles.groundTilesNature ?? null,
+          gothic: packTiles.groundTilesGothic ?? null,
+        });
+        if (!drewTile) {
+          // Fallback carved timber or stone ledge before tileset finishes loading
+          ctx.fillStyle = pl.kind === 'wood' ? '#2c221b' : '#232630';
+          ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+          ctx.fillStyle = pl.kind === 'wood' ? '#4a3a2d' : '#4a5060';
+          ctx.fillRect(pl.x, pl.y, pl.w, 5);
+          ctx.fillStyle = pl.kind === 'wood' ? '#634f3d' : '#666e82';
+          ctx.fillRect(pl.x + 2, pl.y, pl.w - 4, 2);
+          ctx.fillStyle = '#0d0e12';
+          ctx.fillRect(pl.x + 6, pl.y + pl.h, pl.w - 12, 4);
+          const seg = pl.kind === 'wood' ? 28 : 38;
+          for (let tx = pl.x + seg; tx < pl.x + pl.w - 6; tx += seg) {
+            ctx.fillStyle = 'rgba(0,0,0,0.4)';
+            ctx.fillRect(tx, pl.y, 2, pl.h);
+            ctx.fillStyle = '#8c8375';
+            ctx.fillRect(tx + 4, pl.y + 8, 2, 2);
           }
+          if (this.areaId === 'woods' || this.areaId === 'swamp') {
+            ctx.fillStyle = 'rgba(66, 82, 62, 0.78)';
+            for (let mx = pl.x + 12; mx < pl.x + pl.w - 12; mx += 34) {
+              ctx.fillRect(mx, pl.y + pl.h - 2, 4, 6 + ((mx * 7) % 9));
+            }
+          }
+        }
+        // Heavy gothic truss trim on elevator-exclusive elevated sanctums
+        if (pl.elevatorOnly) {
+          ctx.save();
+          ctx.fillStyle = '#181a22';
+          ctx.fillRect(pl.x + 2, pl.y + pl.h, pl.w - 4, 7);
+          ctx.fillStyle = '#b48a4e';
+          ctx.fillRect(pl.x, pl.y + pl.h, pl.w, 2);
+          ctx.fillRect(pl.x + 4, pl.y + pl.h + 5, pl.w - 8, 2);
+          for (let rx = pl.x + 14; rx < pl.x + pl.w - 10; rx += 22) {
+            ctx.fillStyle = '#d9b574';
+            ctx.fillRect(rx, pl.y + pl.h + 2, 2, 2);
+          }
+          ctx.restore();
         }
         continue;
       }
@@ -6243,28 +6318,57 @@ export class GameEngine {
   private renderClosingEye(ctx: CanvasRenderingContext2D, cx: number, cy: number, open: number): void {
     ctx.save();
     ctx.translate(cx, cy);
-    const w = 180;
-    const h = Math.max(2, open * 68);
+    const tremor = (1 - open) * 2.5 + 1.2;
+    ctx.translate((Math.random() - 0.5) * tremor, (Math.random() - 0.5) * tremor);
+    const w = 195;
+    const h = Math.max(2, open * 74);
+
+    // Sinister crimson aura bleeding behind the eye
+    const halo = ctx.createRadialGradient(0, 0, 12, 0, 0, 220);
+    halo.addColorStop(0, `rgba(195, 16, 28, ${0.42 * open})`);
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, 220, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.beginPath();
     ctx.moveTo(-w, 0);
-    ctx.quadraticCurveTo(0, -h * 1.4, w, 0);
-    ctx.quadraticCurveTo(0, h * 1.4, -w, 0);
+    ctx.quadraticCurveTo(0, -h * 1.45, w, 0);
+    ctx.quadraticCurveTo(0, h * 1.45, -w, 0);
     ctx.closePath();
-    ctx.fillStyle = '#d4dae2';
+    ctx.fillStyle = '#240b0e';
     ctx.fill();
     ctx.clip();
-    // Iris & pupil
-    ctx.fillStyle = '#384659';
+
+    // Blood-red veiny sclera
+    const sclera = ctx.createRadialGradient(0, 0, 16, 0, 0, w);
+    sclera.addColorStop(0, '#c89e9a');
+    sclera.addColorStop(0.55, '#681c24');
+    sclera.addColorStop(1, '#120406');
+    ctx.fillStyle = sclera;
+    ctx.fillRect(-w, -h * 1.6, w * 2, h * 3.2);
+
+    // Burning demonic crimson iris
+    ctx.fillStyle = '#b8101e';
     ctx.beginPath();
-    ctx.arc(0, 0, 34, 0, Math.PI * 2);
+    ctx.arc(0, 0, 42, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#090b0f';
+    ctx.fillStyle = '#ff382e';
     ctx.beginPath();
-    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+
+    // Razor vertical slit pupil
+    ctx.fillStyle = '#050102';
     ctx.beginPath();
-    ctx.arc(-8, -8, 5, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, Math.max(4, 10 * open), 40, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sharp scarlet ember glint
+    ctx.fillStyle = 'rgba(255, 210, 195, 0.8)';
+    ctx.beginPath();
+    ctx.arc(-9, -12, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

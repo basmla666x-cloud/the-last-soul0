@@ -173,6 +173,8 @@ export interface PlatformDef extends Rect {
   bossGate?: boolean; // closed during boss fight
   puzzleGateId?: string; // sealed until matching puzzle nodes are activated
   lockedUntilBossDead?: boolean;
+  /** True for elevated sanctum platforms that are designed to be accessed ONLY via an elevator. */
+  elevatorOnly?: boolean;
 }
 
 export type PropKind =
@@ -405,6 +407,12 @@ export interface ElevatorRuntime {
   moving: boolean;
   /** 0 = doors closed, 1 = doors fully open */
   doorOpen: number;
+  /** Animation phase for crisp departure, transit, and arrival feedback */
+  phase: 'idle' | 'closing' | 'traveling' | 'arriving' | 'opening';
+  /** Timer driving subtle mechanical settle & arrival lantern pulse */
+  settleTimer: number;
+  /** Accumulated pulley wheel rotation in radians */
+  pulleyAngle: number;
 }
 
 export interface BossDef {

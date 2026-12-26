@@ -1,6 +1,7 @@
+import { getSpritePack } from '../spriteImages';
 import type { AreaId, Rect } from '../types';
 
-export type ChestStyle = 'wood' | 'iron' | 'gilded';
+export type ChestStyle = 'wood' | 'iron' | 'gilded' | 'thermal';
 
 export interface ChestDef {
   id: string;
@@ -8,13 +9,19 @@ export interface ChestDef {
   x: number;
   y: number; // ground/platform surface Y (chest sits squarely on top)
   style: ChestStyle;
+  /** Cyan/blue soul inventory pickups (HP heal + lantern/staff resource). */
   souls: number;
+  /** Optional crimson-red shared Soul Energy points (recharges Soul Meter directly!). */
+  thermalEnergy?: number;
+  /** Visual count of red thermal energy orbs burst on open. */
+  thermalOrbs?: number;
 }
 
 /**
- * Streamlined Souls-Only Chests:
- *   - Fewer, intentionally placed rewards (5 total across the campaign)
- *   - Opening bursts golden soul orbs directly into Karim's lantern — NO lore popup, NO clutter!
+ * Curated, rarer Storage Containers across the campaign (4 total, down from 5):
+ *   - 2 standard Soul Reliquaries (`woods`, `city`): grant cyan soul pickups.
+ *   - 2 rare Thermal Energy Chests (`valley`, `fortress`): grant BOTH cyan souls
+ *     AND crimson-red shared Soul Energy points that recharge the Soul Meter directly.
  *   - Persisted per save slot via `openedChests`.
  */
 export const CHESTS_BY_AREA: Partial<Record<AreaId, ChestDef[]>> = {
@@ -25,7 +32,7 @@ export const CHESTS_BY_AREA: Partial<Record<AreaId, ChestDef[]>> = {
       x: 1185,
       y: 410,
       style: 'wood',
-      souls: 10,
+      souls: 12,
     },
   ],
   city: [
@@ -35,7 +42,7 @@ export const CHESTS_BY_AREA: Partial<Record<AreaId, ChestDef[]>> = {
       x: 1640,
       y: 392,
       style: 'iron',
-      souls: 14,
+      souls: 16,
     },
   ],
   valley: [
@@ -44,8 +51,10 @@ export const CHESTS_BY_AREA: Partial<Record<AreaId, ChestDef[]>> = {
       areaId: 'valley',
       x: 1990,
       y: 382,
-      style: 'gilded',
-      souls: 18,
+      style: 'thermal',
+      souls: 16,
+      thermalEnergy: 40,
+      thermalOrbs: 2,
     },
   ],
   fortress: [
@@ -54,23 +63,19 @@ export const CHESTS_BY_AREA: Partial<Record<AreaId, ChestDef[]>> = {
       areaId: 'fortress',
       x: 1655,
       y: 392,
-      style: 'gilded',
-      souls: 22,
-    },
-  ],
-  void: [
-    {
-      id: 'chest_void_1',
-      areaId: 'void',
-      x: 1030,
-      y: 392,
-      style: 'gilded',
-      souls: 25,
+      style: 'thermal',
+      souls: 20,
+      thermalEnergy: 60,
+      thermalOrbs: 3,
     },
   ],
 };
 
 export const ALL_CHESTS: ChestDef[] = Object.values(CHESTS_BY_AREA).flatMap((list) => list ?? []);
+
+export function isThermalChest(ch: ChestDef): boolean {
+  return ch.style === 'thermal' || (ch.thermalEnergy ?? 0) > 0;
+}
 
 export function findNearbyChest(
   chests: ChestDef[],
@@ -81,14 +86,17 @@ export function findNearbyChest(
   const py = player.y + player.h / 2;
   for (const ch of chests) {
     if (openedChests.has(ch.id)) continue;
-    if (Math.hypot(px - ch.x, py - (ch.y - 18)) < 68) {
+    if (Math.hypot(px - ch.x, py - (ch.y - 22)) < 72) {
       return ch;
     }
   }
   return null;
 }
 
-/** Draws a crisp pixel-art hinged chest with optional open glow & lid animation progress (0..1). */
+/**
+ * Draws the upgraded pixel-art Soul Reliquary or rare Thermal Energy Chest
+ * using our dedicated sprite sheet with smooth lid opening animation and aura.
+ */
 export function drawChest(
   ctx: CanvasRenderingContext2D,
   ch: ChestDef,
@@ -96,80 +104,103 @@ export function drawChest(
   openProgress: number,
   highlight: boolean
 ): void {
-  const x = Math.round(ch.x - 19);
-  const y = Math.round(ch.y - 28);
-  const w = 38;
-  const h = 28;
-  const bodyColor =
-    ch.style === 'gilded' ? '#5e3c1f' : ch.style === 'iron' ? '#2c323e' : '#4f3524';
-  const trimColor =
-    ch.style === 'gilded' ? '#dfb65f' : ch.style === 'iron' ? '#7b8799' : '#9c7d48';
-  const shadeColor =
-    ch.style === 'gilded' ? '#3a2210' : ch.style === 'iron' ? '#1a1e26' : '#301f15';
+  const thermal = isThermalChest(ch);
+  const pack = getSpritePack();
+  const isOpen = openProgress >= 0.35;
+  const frameIdx = thermal ? (isOpen ? 3 : 2) : isOpen ? 1 : 0;
+  const sprite = pack.storageChests[frameIdx];
 
   ctx.save();
-  // Ground contact shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
-  ctx.fillRect(x - 3, ch.y - 3, w + 6, 5);
 
-  // Subtle soul-glow beacon when closed & player approaches
-  if (highlight && openProgress < 0.05) {
-    const pulse = 0.5 + Math.sin(time * 4.5) * 0.5;
-    const g = ctx.createRadialGradient(ch.x, ch.y - 16, 4, ch.x, ch.y - 16, 48 + pulse * 10);
-    g.addColorStop(0, 'rgba(184, 226, 255, 0.48)');
-    g.addColorStop(1, 'rgba(184, 226, 255, 0)');
+  // Soft ground contact shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(ch.x, ch.y - 1, 28, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const pulse = 0.5 + Math.sin(time * (thermal ? 5.2 : 3.8) + ch.x * 0.05) * 0.5;
+
+  // Ambient aura so rare Thermal Chests clearly communicate their fiery energy reward
+  if (openProgress < 0.05) {
+    const auraR = highlight ? 66 + pulse * 12 : thermal ? 50 + pulse * 10 : 34 + pulse * 6;
+    const g = ctx.createRadialGradient(ch.x, ch.y - 22, 4, ch.x, ch.y - 22, auraR);
+    if (thermal) {
+      g.addColorStop(0, `rgba(255, 86, 48, ${highlight ? 0.52 : 0.28})`);
+      g.addColorStop(0.55, `rgba(220, 42, 56, ${highlight ? 0.24 : 0.1})`);
+      g.addColorStop(1, 'rgba(220, 42, 56, 0)');
+    } else {
+      g.addColorStop(0, `rgba(176, 226, 255, ${highlight ? 0.45 : 0.16})`);
+      g.addColorStop(1, 'rgba(176, 226, 255, 0)');
+    }
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(ch.x, ch.y - 16, 58, 0, Math.PI * 2);
+    ctx.arc(ch.x, ch.y - 22, auraR, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Pale-blue soul radiance when open
+  // Opening radiance burst
   if (openProgress > 0.05) {
-    const og = ctx.createRadialGradient(ch.x, ch.y - 22, 2, ch.x, ch.y - 30, 52 * openProgress);
-    og.addColorStop(0, `rgba(184, 226, 255, ${0.42 * openProgress})`);
-    og.addColorStop(1, 'rgba(184, 226, 255, 0)');
+    const og = ctx.createRadialGradient(ch.x, ch.y - 28, 2, ch.x, ch.y - 34, 60 * openProgress);
+    if (thermal) {
+      og.addColorStop(0, `rgba(255, 196, 108, ${0.55 * openProgress})`);
+      og.addColorStop(0.5, `rgba(255, 62, 58, ${0.32 * openProgress})`);
+      og.addColorStop(1, 'rgba(255, 42, 42, 0)');
+    } else {
+      og.addColorStop(0, `rgba(196, 236, 255, ${0.46 * openProgress})`);
+      og.addColorStop(1, 'rgba(148, 206, 255, 0)');
+    }
     ctx.fillStyle = og;
     ctx.beginPath();
-    ctx.arc(ch.x, ch.y - 26, 52, 0, Math.PI * 2);
+    ctx.arc(ch.x, ch.y - 30, 60, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Chest base box
-  ctx.fillStyle = bodyColor;
-  ctx.fillRect(x, y + 10, w, h - 10);
-  ctx.fillStyle = shadeColor;
-  ctx.fillRect(x, y + 22, w, 6);
-
-  // Vertical reinforcing straps
-  ctx.fillStyle = trimColor;
-  ctx.fillRect(x, y + 10, 4, h - 10);
-  ctx.fillRect(x + w - 4, y + 10, 4, h - 10);
-  ctx.fillRect(x, y + 10, w, 2);
-
-  // Open interior glow
-  if (openProgress > 0.08) {
-    ctx.fillStyle = '#18100a';
-    ctx.fillRect(x + 3, y + 9, w - 6, 6);
-    ctx.fillStyle = '#cdeaff';
-    ctx.fillRect(x + 12, y + 10, 14, 3);
+  // Subtle squash/stretch bounce right as the lid pops open
+  let scaleX = 1;
+  let scaleY = 1;
+  if (openProgress > 0 && openProgress < 1) {
+    const pop = Math.sin(openProgress * Math.PI);
+    scaleX = 1 + pop * 0.08;
+    scaleY = 1 - pop * 0.06;
   }
 
-  // Hinged lid lifting back cleanly as `openProgress` goes 0 -> 1
-  const lidLift = Math.round(openProgress * 12);
-  const lidH = Math.max(5, Math.round(11 - openProgress * 4));
-  ctx.fillStyle = bodyColor;
-  ctx.fillRect(x - 1, y + 1 - lidLift, w + 2, lidH);
-  ctx.fillStyle = trimColor;
-  ctx.fillRect(x - 1, y - lidLift, w + 2, 2);
-  ctx.fillRect(x - 1, y + 1 - lidLift, 4, lidH);
-  ctx.fillRect(x + w - 3, y + 1 - lidLift, 4, lidH);
-
-  // Front clasp lock
-  ctx.fillStyle = trimColor;
-  ctx.fillRect(ch.x - 4, y + 10 - Math.round(lidLift * 0.25), 8, 8);
-  ctx.fillStyle = '#18120c';
-  ctx.fillRect(ch.x - 1, y + 13 - Math.round(lidLift * 0.25), 2, 3);
+  if (sprite && sprite.w > 8 && sprite.h > 8) {
+    // Draw aligned to the bottom baseline of the sprite cell for crisp grounded contact
+    const targetW = thermal ? 66 : 62;
+    const scale = targetW / sprite.w;
+    const dw = Math.round(sprite.w * scale * scaleX);
+    const dh = Math.round(sprite.h * scale * scaleY);
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(ch.x), Math.round(ch.y + 4));
+    ctx.drawImage(sprite.canvas, -Math.round(dw / 2), -dh, dw, dh);
+    ctx.imageSmoothingEnabled = prevSmooth;
+  } else {
+    // Crisp fallback silhouette while sheet finishes decoding
+    const w = 42;
+    const h = 30;
+    const x = Math.round(ch.x - w / 2);
+    const y = Math.round(ch.y - h);
+    ctx.fillStyle = thermal ? '#2a1618' : '#3a2b20';
+    ctx.fillRect(x, y + 8, w, h - 8);
+    ctx.fillStyle = thermal ? '#ff6a33' : '#9cc8e6';
+    ctx.fillRect(x + 2, y + 10, w - 4, 3);
+    ctx.fillStyle = thermal ? '#e6a84c' : '#7b8799';
+    ctx.fillRect(ch.x - 4, y + 12, 8, 8);
+  }
 
   ctx.restore();
+
+  // Rising ambient motes on unopened Thermal Energy Chests
+  if (thermal && openProgress < 0.08) {
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const cy = ((time * 22 + i * 17 + ch.x * 0.13) % 38);
+      const cx = ch.x + Math.sin(time * 3 + i * 2.4) * 14;
+      const alpha = Math.max(0, 1 - cy / 38) * 0.78;
+      ctx.fillStyle = i % 2 === 0 ? `rgba(255, 118, 56, ${alpha})` : `rgba(255, 212, 118, ${alpha})`;
+      ctx.fillRect(Math.round(cx), Math.round(ch.y - 26 - cy), 2, 2);
+    }
+    ctx.restore();
+  }
 }

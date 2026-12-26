@@ -3,22 +3,28 @@ import test from 'node:test';
 import { AREAS } from './levels';
 import { ALL_CHESTS, CHESTS_BY_AREA, findNearbyChest } from './systems/chests';
 
-test('T8: streamlined chests are 5 unique souls-only chests with no lore popups or healing', () => {
-  assert.equal(ALL_CHESTS.length, 5, 'expected 5 streamlined souls-only chests');
-  const expectedAreas = ['woods', 'city', 'valley', 'fortress', 'void'];
+test('T8: curated chests are 4 rarer containers (2 Soul Reliquaries + 2 Thermal Energy Chests) with no lore popups or healing', () => {
+  assert.equal(ALL_CHESTS.length, 4, 'expected 4 rarer curated chests');
+  const expectedAreas = ['woods', 'city', 'valley', 'fortress'];
   assert.deepEqual(
     ALL_CHESTS.map((c) => c.areaId),
     expectedAreas
   );
   const ids = new Set<string>();
+  let thermalCount = 0;
   for (const ch of ALL_CHESTS) {
     assert.ok(!ids.has(ch.id), `duplicate chest id: ${ch.id}`);
     ids.add(ch.id);
     assert.ok(ch.souls > 0, `${ch.id} must grant positive souls`);
+    if (ch.style === 'thermal') {
+      thermalCount++;
+      assert.ok((ch.thermalEnergy ?? 0) > 0, `${ch.id} thermal chest must grant positive thermalEnergy`);
+    }
     assert.equal('healHp' in ch, false, `${ch.id} should not grant HP heal`);
     assert.equal('loreTitleEn' in ch, false, `${ch.id} should not carry popup lore`);
     assert.equal('loreTextAr' in ch, false, `${ch.id} should not carry popup lore`);
   }
+  assert.equal(thermalCount, 2, 'expected 2 rare Thermal Energy Chests');
 });
 
 test('T8: every chest rests squarely on a real solid platform surface in its area', () => {

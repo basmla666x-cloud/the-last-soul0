@@ -2253,24 +2253,56 @@ export function drawPuzzleNode(
   }
 
   if (kind === 'brazier') {
-    px(ctx, x - 14, y - 10, 28, 10, '#292c34');
-    px(ctx, x - 6, y - 36, 12, 26, '#393e4a');
-    px(ctx, x - 18, y - 44, 36, 10, '#464d5c');
-    if (activated) {
-      const pack = getSpritePack();
-      if (pack.fireFrames.length >= 8) {
-        const fIdx = Math.floor(time * 12 + x * 0.1) % pack.fireFrames.length;
-        const ff = pack.fireFrames[fIdx];
-        if (ff && ff.h > 4) {
-          const fs = 48 / ff.h;
-          ctx.drawImage(ff.canvas, x - (ff.w * fs) / 2, y - 40 - ff.h * fs, ff.w * fs, ff.h * fs);
-        }
+    const pack = getSpritePack();
+    const furnaces = pack.soulFurnace;
+    if (furnaces.length >= 4) {
+      let fIdx = 0;
+      if (activated) {
+        const seq = [1, 2, 3, 2];
+        fIdx = seq[Math.floor(time * 6.5 + x * 0.08) % seq.length];
       } else {
-        px(ctx, x - 9, y - 56 - pulse * 0.3, 18, 16, '#e89d58');
-        px(ctx, x - 5, y - 62 - pulse * 0.4, 10, 14, '#fff1c9');
+        // Subtle dormant coal breathing before ignition
+        fIdx = Math.sin(time * 2.2 + x * 0.05) > 0.72 ? 1 : 0;
+      }
+      const fs = furnaces[fIdx];
+      if (fs && fs.h > 8) {
+        const targetH = 82;
+        const scale = targetH / fs.h;
+        const dw = Math.round(fs.w * scale);
+        const dh = Math.round(fs.h * scale);
+        const prevSmooth = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(fs.canvas, Math.round(x - dw / 2), Math.round(y - dh + 4), dw, dh);
+        ctx.imageSmoothingEnabled = prevSmooth;
+      }
+      if (activated) {
+        // Warm molten furnace light wash & rising ash embers
+        const fg = ctx.createRadialGradient(x, y - 34, 4, x, y - 34, 72 + pulse * 1.4);
+        fg.addColorStop(0, 'rgba(255, 168, 76, 0.34)');
+        fg.addColorStop(0.55, 'rgba(220, 60, 42, 0.14)');
+        fg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(x, y - 34, 72 + pulse * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+        for (let i = 0; i < 4; i++) {
+          const rise = (time * 36 + i * 21 + x * 0.19) % 58;
+          const ex = x + Math.sin(time * 3.2 + i * 1.9) * 14;
+          const alpha = Math.max(0, 1 - rise / 58) * 0.85;
+          ctx.fillStyle = i % 2 === 0 ? `rgba(255, 186, 92, ${alpha})` : `rgba(255, 92, 54, ${alpha})`;
+          ctx.fillRect(Math.round(ex), Math.round(y - 54 - rise), 2, 2);
+        }
       }
     } else {
-      px(ctx, x - 10, y - 46, 20, 4, '#1b1d24');
+      px(ctx, x - 14, y - 10, 28, 10, '#292c34');
+      px(ctx, x - 6, y - 36, 12, 26, '#393e4a');
+      px(ctx, x - 18, y - 44, 36, 10, '#464d5c');
+      if (activated) {
+        px(ctx, x - 9, y - 56 - pulse * 0.3, 18, 16, '#e89d58');
+        px(ctx, x - 5, y - 62 - pulse * 0.4, 10, 14, '#fff1c9');
+      } else {
+        px(ctx, x - 10, y - 46, 20, 4, '#1b1d24');
+      }
     }
   } else if (kind === 'lever') {
     const pack = getSpritePack();
@@ -2848,92 +2880,198 @@ export function drawElevator(
   time: number
 ): void {
   const def = rt.def;
+  const pack = getSpritePack();
   const isBrass = def.style === 'brass';
-  const frameDark = isBrass ? '#4c3b22' : '#252a36';
-  const frameMid = isBrass ? '#785e36' : '#3d4557';
-  const frameHi = isBrass ? '#c29e60' : '#738099';
-  const cabH = 74;
+  const isStone = def.style === 'stone';
+  const frameDark = isBrass ? '#4c3b22' : isStone ? '#1b202b' : '#232834';
+  const frameMid = isBrass ? '#785e36' : isStone ? '#364154' : '#3d4557';
+  const frameHi = isBrass ? '#cfa560' : isStone ? '#78b4d8' : '#7a879e';
+  const cabH = isStone ? 52 : 96;
+  const settleBounce =
+    rt.settleTimer > 0
+      ? Math.sin((rt.settleTimer / 0.35) * Math.PI * 2.5) * (rt.settleTimer / 0.35) * 3.2
+      : 0;
   const cx = Math.round(rt.x);
-  const cy = Math.round(rt.y);
+  const cy = Math.round(rt.y + settleBounce);
 
   ctx.save();
   // Vertical suspension guide rails between start & end stations
   const minY = Math.min(def.y, def.endY) - cabH;
   const maxY = Math.max(def.y, def.endY);
   const centerX = Math.round(def.x + def.w / 2);
-  ctx.strokeStyle = 'rgba(120, 130, 150, 0.25)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([8, 6]);
+
+  // Subtle gothic steel shaft rails
+  ctx.fillStyle = isStone ? 'rgba(92, 134, 168, 0.2)' : 'rgba(130, 140, 160, 0.22)';
+  ctx.fillRect(def.x + 8, minY - 12, 3, maxY - minY + 26);
+  ctx.fillRect(def.x + def.w - 11, minY - 12, 3, maxY - minY + 26);
+  // Cross-bracing rivets along shaft
+  ctx.strokeStyle = isBrass
+    ? 'rgba(196, 152, 82, 0.14)'
+    : isStone
+    ? 'rgba(116, 186, 224, 0.16)'
+    : 'rgba(120, 130, 150, 0.14)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 8]);
   ctx.beginPath();
-  ctx.moveTo(def.x + 12, minY);
-  ctx.lineTo(def.x + 12, maxY);
-  ctx.moveTo(def.x + def.w - 12, minY);
-  ctx.lineTo(def.x + def.w - 12, maxY);
+  ctx.moveTo(def.x + 11, minY);
+  ctx.lineTo(def.x + 11, maxY);
+  ctx.moveTo(def.x + def.w - 11, minY);
+  ctx.lineTo(def.x + def.w - 11, maxY);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Hoist chain up to gantry
-  const topAnchorY = minY - 24;
-  px(ctx, centerX - 2, topAnchorY, 4, cy - cabH - topAnchorY, '#49505e');
+  // Heavy hoist chain up to overhead gantry + rotating winch pulley wheel
+  const topAnchorY = minY - 26;
+  const cableEndY = isStone ? cy - 2 : cy - cabH + 4;
+  ctx.fillStyle = isBrass ? '#6a5330' : '#4a5262';
+  for (let ly = topAnchorY; ly < cableEndY; ly += 6) {
+    ctx.fillRect(centerX - 2, ly, 4, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(centerX - 1, ly + 4, 2, 2);
+    ctx.fillStyle = isBrass ? '#6a5330' : '#4a5262';
+  }
+  if (isStone) {
+    // Twin corner chains for carved rune lift deck
+    px(ctx, cx + 6, topAnchorY, 3, Math.max(0, cy - topAnchorY), '#5a6b7d');
+    px(ctx, cx + def.w - 9, topAnchorY, 3, Math.max(0, cy - topAnchorY), '#5a6b7d');
+  }
+
+  // Overhead gantry crossbar & rotating winch pulley sprite
+  px(ctx, def.x - 10, topAnchorY - 8, def.w + 20, 8, frameDark);
+  px(ctx, def.x - 8, topAnchorY - 8, def.w + 16, 2, frameHi);
+  const pulley = pack.winchPulley;
+  if (pulley && pulley.w > 8) {
+    ctx.save();
+    ctx.translate(centerX, topAnchorY);
+    ctx.rotate(rt.pulleyAngle);
+    const pw = 36;
+    const ph = Math.round((pulley.h / pulley.w) * pw);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(pulley.canvas, -Math.round(pw / 2), -Math.round(ph / 2), pw, ph);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.translate(centerX, topAnchorY);
+    ctx.rotate(rt.pulleyAngle);
+    ctx.strokeStyle = frameHi;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-11, 0);
+    ctx.lineTo(11, 0);
+    ctx.moveTo(0, -11);
+    ctx.lineTo(0, 11);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Station call-button sconces (start & end stations)
   const drawCallPost = (sx: number, sy: number, activeGlow: boolean) => {
     const pxPos = sx + def.w + 10;
-    px(ctx, pxPos, sy - 42, 8, 42, frameDark);
-    px(ctx, pxPos + 2, sy - 40, 4, 38, frameMid);
+    px(ctx, pxPos, sy - 44, 8, 44, frameDark);
+    px(ctx, pxPos + 2, sy - 42, 4, 40, frameMid);
     const pulse = 0.65 + Math.sin(time * 4.2) * 0.25;
     if (activeGlow) {
-      const grad = ctx.createRadialGradient(pxPos + 4, sy - 34, 1, pxPos + 4, sy - 34, 16);
-      grad.addColorStop(0, `rgba(242, 192, 92, ${0.75 * pulse})`);
-      grad.addColorStop(1, 'rgba(242, 192, 92, 0)');
+      const grad = ctx.createRadialGradient(pxPos + 4, sy - 36, 1, pxPos + 4, sy - 36, 18);
+      if (isStone) {
+        grad.addColorStop(0, `rgba(128, 212, 255, ${0.8 * pulse})`);
+        grad.addColorStop(1, 'rgba(128, 212, 255, 0)');
+      } else {
+        grad.addColorStop(0, `rgba(246, 196, 98, ${0.8 * pulse})`);
+        grad.addColorStop(1, 'rgba(246, 196, 98, 0)');
+      }
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(pxPos + 4, sy - 34, 16, 0, Math.PI * 2);
+      ctx.arc(pxPos + 4, sy - 36, 18, 0, Math.PI * 2);
       ctx.fill();
     }
-    px(ctx, pxPos + 1, sy - 37, 6, 6, activeGlow ? '#f5cb73' : '#586070');
+    px(ctx, pxPos + 1, sy - 39, 6, 6, activeGlow ? (isStone ? '#9adfff' : '#ffd27a') : '#586070');
   };
   drawCallPost(def.x, def.y, rt.t > 0.15);
   drawCallPost(def.endX, def.endY, rt.t < 0.85);
 
-  // Back iron cab silhouette + warm hanging lantern
-  ctx.fillStyle = 'rgba(12, 14, 20, 0.56)';
-  ctx.fillRect(cx + 4, cy - cabH, def.w - 8, cabH);
-  // Roof beam
-  px(ctx, cx - 2, cy - cabH - 6, def.w + 4, 8, frameDark);
-  px(ctx, cx, cy - cabH - 5, def.w, 2, frameHi);
-  // Side stanchions
-  px(ctx, cx + 2, cy - cabH, 5, cabH, frameMid);
-  px(ctx, cx + def.w - 7, cy - cabH, 5, cabH, frameMid);
-
-  // Inside warm lantern glow
-  const glowR = 46;
-  const lg = ctx.createRadialGradient(cx + def.w / 2, cy - cabH + 22, 2, cx + def.w / 2, cy - cabH + 22, glowR);
-  lg.addColorStop(0, `rgba(245, 196, 108, ${rt.moving ? 0.36 : 0.24})`);
-  lg.addColorStop(1, 'rgba(245, 196, 108, 0)');
-  ctx.fillStyle = lg;
-  ctx.beginPath();
-  ctx.arc(cx + def.w / 2, cy - cabH + 22, glowR, 0, Math.PI * 2);
-  ctx.fill();
-  px(ctx, cx + def.w / 2 - 4, cy - cabH + 10, 8, 10, '#f5c76e');
-
-  // Animated sliding lattice doors (closed when traveling, open when docked)
-  const closedFrac = 1 - Math.max(0, Math.min(1, rt.doorOpen));
-  if (closedFrac > 0.04) {
-    const halfMax = (def.w - 14) / 2;
-    const doorW = Math.round(halfMax * closedFrac);
-    ctx.fillStyle = frameMid;
-    ctx.fillRect(cx + 7, cy - cabH + 2, doorW, cabH - 2);
-    ctx.fillRect(cx + def.w - 7 - doorW, cy - cabH + 2, doorW, cabH - 2);
-    ctx.fillStyle = frameHi;
-    ctx.fillRect(cx + 7 + doorW - 2, cy - cabH + 2, 2, cabH - 2);
-    ctx.fillRect(cx + def.w - 7 - doorW, cy - cabH + 2, 2, cabH - 2);
+  // Subtle under-deck motion thrusters/aura while traveling
+  if (rt.moving && rt.phase === 'traveling') {
+    const tg = ctx.createRadialGradient(centerX, cy + def.h + 8, 2, centerX, cy + def.h + 12, 34);
+    if (isStone) {
+      tg.addColorStop(0, 'rgba(116, 214, 255, 0.45)');
+      tg.addColorStop(1, 'rgba(116, 214, 255, 0)');
+    } else {
+      tg.addColorStop(0, 'rgba(255, 178, 88, 0.35)');
+      tg.addColorStop(1, 'rgba(255, 128, 48, 0)');
+    }
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.arc(centerX, cy + def.h + 8, 34, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Heavy platform deck
-  px(ctx, cx - 2, cy, def.w + 4, def.h, frameDark);
-  px(ctx, cx, cy, def.w, 3, frameHi);
-  px(ctx, cx + 2, cy + 5, def.w - 4, def.h - 8, frameMid);
+  // Bespoke Biome Pixel-Art Elevator Cab / Rune Stone Lift Deck
+  const cabList = isBrass ? pack.elevatorsBrass : pack.elevatorsIron;
+  if (isStone && pack.runeLiftDeck && pack.runeLiftDeck.w > 8) {
+    const deck = pack.runeLiftDeck;
+    const dw = def.w + 18;
+    const dh = Math.round((deck.h / deck.w) * dw);
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(deck.canvas, Math.round(cx + def.w / 2 - dw / 2), cy - 4, dw, Math.max(26, dh));
+    ctx.imageSmoothingEnabled = prevSmooth;
+    // Soft cyan-gold rune shimmer across platform top
+    const runeGlow = 0.25 + 0.15 * Math.sin(time * 3.8);
+    ctx.fillStyle = `rgba(138, 224, 255, ${rt.moving ? runeGlow + 0.2 : runeGlow})`;
+    ctx.fillRect(cx + 8, cy, def.w - 16, 2);
+  } else if (!isStone && cabList.length >= 3) {
+    const doorIdx = rt.doorOpen >= 0.72 ? 0 : rt.doorOpen >= 0.28 ? 1 : 2;
+    const cab = cabList[doorIdx];
+    const targetH = cabH + 20;
+    const scale = targetH / Math.max(1, cab.h);
+    const dw = Math.round(cab.w * scale);
+    const dh = Math.round(cab.h * scale);
+    // Warm interior lantern halo behind/inside open cab
+    const lg = ctx.createRadialGradient(
+      cx + def.w / 2,
+      cy - cabH + 34,
+      4,
+      cx + def.w / 2,
+      cy - cabH + 34,
+      rt.moving ? 58 : 48
+    );
+    lg.addColorStop(0, `rgba(255, 198, 108, ${rt.moving ? 0.34 : 0.22})`);
+    lg.addColorStop(1, 'rgba(255, 168, 72, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(cx + def.w / 2, cy - cabH + 34, 58, 0, Math.PI * 2);
+    ctx.fill();
+
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cab.canvas, Math.round(cx + def.w / 2 - dw / 2), cy + def.h - dh + 4, dw, dh);
+    ctx.imageSmoothingEnabled = prevSmooth;
+
+    // Grounded top steel deck edge highlight so standing hitbox reads unmistakably
+    px(ctx, cx, cy, def.w, 3, frameHi);
+  } else {
+    // Clean fallback before sprite decode finishes
+    ctx.fillStyle = 'rgba(12, 14, 20, 0.56)';
+    ctx.fillRect(cx + 4, cy - cabH, def.w - 8, cabH);
+    px(ctx, cx - 2, cy - cabH - 6, def.w + 4, 8, frameDark);
+    px(ctx, cx, cy - cabH - 5, def.w, 2, frameHi);
+    px(ctx, cx + 2, cy - cabH, 5, cabH, frameMid);
+    px(ctx, cx + def.w - 7, cy - cabH, 5, cabH, frameMid);
+    const closedFrac = 1 - Math.max(0, Math.min(1, rt.doorOpen));
+    if (closedFrac > 0.04) {
+      const halfMax = (def.w - 14) / 2;
+      const doorW = Math.round(halfMax * closedFrac);
+      ctx.fillStyle = frameMid;
+      ctx.fillRect(cx + 7, cy - cabH + 2, doorW, cabH - 2);
+      ctx.fillRect(cx + def.w - 7 - doorW, cy - cabH + 2, doorW, cabH - 2);
+    }
+    px(ctx, cx - 2, cy, def.w + 4, def.h, frameDark);
+    px(ctx, cx, cy, def.w, 3, frameHi);
+    px(ctx, cx + 2, cy + 5, def.w - 4, def.h - 8, frameMid);
+  }
 
   ctx.restore();
 }

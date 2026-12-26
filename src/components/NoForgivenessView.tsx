@@ -9,6 +9,7 @@ import { AudioTapePlayer } from './AudioTapePlayer';
 import { MobileControls } from './MobileControls';
 import { UnifiedDialogueBox } from './UnifiedDialogueBox';
 import { getInputGlyphs } from '../game/systems/inputGlyphs';
+import { CHAPTER2_GLITCH_BG_URL } from '../game/spriteImages';
 
 const INITIAL_NF_SNAP: NfSnapshot = {
   phase: 'opening_black',
@@ -147,14 +148,86 @@ export const NoForgivenessView: React.FC<{
         className="block w-full h-full game-canvas-pixel"
       />
 
-      {/* Opening black hospital line */}
-      {snap.phase === 'opening_black' && (
-        <div className="fixed inset-0 bg-[#030304] flex items-center justify-center p-8 text-center">
-          <p className="text-lg sm:text-2xl text-[#d6cfc4] font-light tracking-[0.06em] animate-subtle-in">
-            {isRtl ? NF_POST_ENDING_GATE.openingBlackAr : NF_POST_ENDING_GATE.openingBlackEn}
-          </p>
-        </div>
-      )}
+      {/* Pure-Black Dark Glitch Chapter Two Introduction */}
+      {snap.phase === 'opening_black' && (() => {
+        const lines = snap.openingLines.length > 0
+          ? snap.openingLines
+          : [isRtl ? NF_POST_ENDING_GATE.openingBlackAr : NF_POST_ENDING_GATE.openingBlackEn];
+        const activeIdx = Math.max(0, lines.length - 1);
+        const activeText = lines[activeIdx];
+        const isFinal = activeIdx >= (isRtl ? NF_POST_ENDING_GATE.introFragmentsAr.length : NF_POST_ENDING_GATE.introFragmentsEn.length) - 1;
+        return (
+          <div
+            data-testid="nf-dark-glitch-intro"
+            onClick={() => engineRef.current?.skipOpening()}
+            className="fixed inset-0 z-[95] bg-[#000000] flex flex-col items-center justify-center p-8 text-center overflow-hidden cursor-pointer select-none"
+          >
+            {/* Pitch-black abyssal cathedral silhouette with dried-blood fracture edges */}
+            <img
+              src={CHAPTER2_GLITCH_BG_URL}
+              alt=""
+              aria-hidden="true"
+              className="nf-black-fracture pointer-events-none absolute inset-0 w-full h-full object-cover object-center game-canvas-pixel"
+            />
+            {/* Pure black core scrim ensuring 90%+ void presence */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.88)_0%,rgba(0,0,0,0.68)_52%,rgba(28,2,6,0.82)_100%)]"
+            />
+            {/* CRT scanlines & horizontal tear slices */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.42)_0px,rgba(0,0,0,0.42)_2px,transparent_2px,transparent_4px)]"
+            />
+            <div
+              aria-hidden="true"
+              className="nf-crt-slice pointer-events-none absolute left-0 right-0 top-[31%] h-2.5 bg-[#9e0f1c]/42 mix-blend-screen"
+            />
+            <div
+              aria-hidden="true"
+              className="nf-crt-slice pointer-events-none absolute left-0 right-0 top-[63%] h-3 bg-[#c21826]/30 mix-blend-screen"
+              style={{ animationDelay: '650ms' }}
+            />
+
+            {/* Fragmented history echoes stacked darkly behind the active shard */}
+            <div className="relative z-10 flex flex-col items-center gap-4 max-w-2xl">
+              {lines.slice(0, activeIdx).map((prev, idx) => (
+                <p
+                  key={idx}
+                  className="text-xs sm:text-sm tracking-[0.2em] text-[#7a3438]/55 font-mono uppercase line-through decoration-[#8a141c]/55"
+                >
+                  {prev}
+                </p>
+              ))}
+              <p
+                className={`font-display-auto tracking-[0.18em] leading-snug nf-blood-glitch ${
+                  isFinal
+                    ? 'text-3xl sm:text-6xl font-bold text-[#e61e2a] drop-shadow-[0_0_32px_rgba(220,18,30,0.92)]'
+                    : 'text-xl sm:text-4xl font-semibold text-[#f0dede] drop-shadow-[0_0_20px_rgba(180,22,32,0.75)]'
+                }`}
+              >
+                {activeText}
+              </p>
+            </div>
+
+            {/* Minimal progress ticks */}
+            <div className="relative z-10 flex items-center gap-2 mt-10">
+              {(isRtl ? NF_POST_ENDING_GATE.introFragmentsAr : NF_POST_ENDING_GATE.introFragmentsEn).map((_, i) => (
+                <span
+                  key={i}
+                  className={`h-0.5 transition-all duration-300 ${
+                    i <= activeIdx ? 'w-6 bg-[#b81622]' : 'w-3 bg-[#361618]'
+                  }`}
+                />
+              ))}
+            </div>
+
+            <span className="absolute bottom-6 inset-x-0 z-10 text-center text-[10px] tracking-[0.28em] text-[#8a6a6c]/65 uppercase">
+              {isRtl ? 'اضغط للتخطي' : 'CLICK TO SKIP'}
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Minimal Dark-Grey / Muted-Red / Pale-White HUD (NO anger/regret meter!) */}
       {(snap.phase === 'playing' || snap.phase === 'scene') && (

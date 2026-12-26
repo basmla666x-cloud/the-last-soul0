@@ -7,7 +7,7 @@ import {
   validateSecretPassword,
 } from '../game/noForgiveness/secretCode';
 import { NF_POST_ENDING_GATE } from '../game/noForgiveness/story';
-import { getSpritePack } from '../game/spriteImages';
+import { DEMONIC_EYE_SHEET_URL, getSpritePack } from '../game/spriteImages';
 import type { Language } from '../game/types';
 
 const KEYPAD_BG_URL = '/src/assets/images/nf_keypad_bg_1797980866135.jpg';
@@ -253,13 +253,16 @@ export const PostEndingGateModal: React.FC<{
     if (step !== 'eye_glitch') return;
     playGlitchBurst();
     const skipTimer = window.setTimeout(() => setCanSkipEye(true), 700);
-    const t1 = window.setTimeout(() => setGlitchPhaseIdx(1), 900);
+    const t1 = window.setTimeout(() => setGlitchPhaseIdx(1), 780);
     const t2 = window.setTimeout(() => {
       setGlitchPhaseIdx(2);
       playLockTone('error');
-    }, 1780);
-    const t3 = window.setTimeout(() => setGlitchPhaseIdx(3), 2450);
-    const finishTimer = window.setTimeout(() => setStep('choice'), 3200);
+    }, 1580);
+    const t3 = window.setTimeout(() => {
+      setGlitchPhaseIdx(3);
+      playLockTone('error');
+    }, 2350);
+    const finishTimer = window.setTimeout(() => setStep('choice'), 3400);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
@@ -385,9 +388,15 @@ export const PostEndingGateModal: React.FC<{
 
   if (step === 'eye_glitch') {
     const flashQuotes = isRtl
-      ? ['', '١٠:١٥', 'كنتُ أنتظرك', 'لا تنسَ']
-      : ['', '10:15', 'I WAS WAITING', 'DO NOT FORGET'];
+      ? ['', '١٠:١٥', 'لقد دفنتَ الحقيقة', 'لا غفران']
+      : ['', '10:15', 'YOU BURIED IT', 'NO FORGIVENESS'];
     const activeQuote = flashQuotes[glitchPhaseIdx] ?? '';
+    const eyeFrame = Math.min(3, Math.max(0, glitchPhaseIdx));
+    const col = eyeFrame % 2;
+    const row = Math.floor(eyeFrame / 2);
+    // Offset slightly inward to hide thin divider seams on the 2x2 sheet
+    const imgLeft = col === 0 ? '-4%' : '-104%';
+    const imgTop = row === 0 ? '-4%' : '-104%';
 
     return (
       <div
@@ -396,64 +405,88 @@ export const PostEndingGateModal: React.FC<{
         onClick={() => {
           if (canSkipEye) setStep('choice');
         }}
-        className={`fixed inset-0 z-[95] bg-[#020203] flex items-center justify-center overflow-hidden select-none ${
+        className={`fixed inset-0 z-[95] bg-[#000000] flex items-center justify-center overflow-hidden select-none ${
           canSkipEye ? 'cursor-pointer' : 'cursor-default'
         }`}
       >
-        {/* Cracked Ash-and-Silver Pixel-Art Eye matching The Last Soul */}
-        {!eyeImgFailed ? (
-          <img
-            src={ENDING_EYE_GLITCH_BG}
-            alt=""
-            aria-hidden="true"
-            referrerPolicy="no-referrer"
-            onError={() => setEyeImgFailed(true)}
-            className="nf-eye-sequence pointer-events-none absolute inset-0 w-full h-full object-cover object-center game-canvas-pixel"
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            className="nf-eye-sequence pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,#7a746c_0%,#1c191a_36%,#020203_75%)]"
-          />
-        )}
+        {/* 4-Frame Terrifying Demonic Eye Pixel-Art Sequence */}
+        <div
+          className={`pointer-events-none absolute inset-0 overflow-hidden nf-eye-sequence ${
+            eyeFrame >= 2 ? 'nf-demonic-tremble' : ''
+          }`}
+        >
+          {!eyeImgFailed ? (
+            <img
+              src={DEMONIC_EYE_SHEET_URL}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              onError={() => setEyeImgFailed(true)}
+              className="absolute max-w-none w-[208%] h-[208%] object-cover game-canvas-pixel transition-none"
+              style={{
+                left: imgLeft,
+                top: imgTop,
+              }}
+            />
+          ) : (
+            <img
+              src={ENDING_EYE_GLITCH_BG}
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover object-center game-canvas-pixel"
+              style={{ filter: 'contrast(1.45) saturate(1.8) hue-rotate(-32deg) brightness(0.7)' }}
+            />
+          )}
+        </div>
 
-        {/* Horizontal scanline & chromatic tear bars */}
+        {/* Creeping blood-crimson edge vignette */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.28)_0px,rgba(0,0,0,0.28)_2px,transparent_2px,transparent_5px)]"
-        />
-        <div
-          aria-hidden="true"
-          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[28%] h-3 bg-[#c84a4a]/22 mix-blend-screen"
-        />
-        <div
-          aria-hidden="true"
-          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[54%] h-2 bg-[#d4dfe8]/25 mix-blend-screen"
-          style={{ animationDelay: '180ms' }}
-        />
-        <div
-          aria-hidden="true"
-          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[71%] h-4 bg-[#9a2e2e]/26 mix-blend-screen"
-          style={{ animationDelay: '360ms' }}
+          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+          style={{
+            opacity: 0.48 + eyeFrame * 0.16,
+            background:
+              'radial-gradient(ellipse at center, rgba(0,0,0,0) 28%, rgba(88,6,14,0.42) 68%, rgba(0,0,0,0.96) 100%)',
+          }}
         />
 
-        {/* Memory flash typography with chromatic RGB echo */}
+        {/* Horizontal scanline & violent crimson CRT tear bars */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.34)_0px,rgba(0,0,0,0.34)_2px,transparent_2px,transparent_5px)]"
+        />
+        <div
+          aria-hidden="true"
+          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[24%] h-3 bg-[#c81824]/38 mix-blend-screen"
+        />
+        <div
+          aria-hidden="true"
+          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[52%] h-2.5 bg-[#ff2a38]/32 mix-blend-screen"
+          style={{ animationDelay: '160ms' }}
+        />
+        <div
+          aria-hidden="true"
+          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[74%] h-4 bg-[#6e0c14]/45 mix-blend-screen"
+          style={{ animationDelay: '310ms' }}
+        />
+
+        {/* Threatening blood-whisper typography with chromatic glitch */}
         {activeQuote && (
           <div className="relative z-10 px-6 text-center pointer-events-none">
-            <p className="nf-rgb-echo font-display-auto text-3xl sm:text-6xl font-semibold tracking-[0.22em] text-[#f4ede2] drop-shadow-[0_0_24px_rgba(180,48,48,0.65)]">
+            <p className="nf-rgb-echo nf-blood-glitch font-display-auto text-3xl sm:text-6xl font-bold tracking-[0.22em] text-[#ffd6d6] drop-shadow-[0_0_28px_rgba(210,18,28,0.95)]">
               {activeQuote}
             </p>
           </div>
         )}
 
-        {/* Blinding warm-silver flash cut leading cleanly to the gate */}
+        {/* Pure pitch-black crimson fracture blackout (ZERO white flash!) */}
         <div
           aria-hidden="true"
-          className="nf-gate-flash pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,#f6f1e7_0%,#e2d6c6_55%,#b83c3c_100%)]"
+          className="nf-gate-flash pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(56,4,10,0.55)_0%,#050102_58%,#000000_100%)]"
         />
 
         {canSkipEye && (
-          <span className="absolute bottom-6 inset-x-0 text-center text-[11px] tracking-[0.22em] text-[#b4aaa0]/65 pointer-events-none">
+          <span className="absolute bottom-6 inset-x-0 z-20 text-center text-[11px] tracking-[0.22em] text-[#c88a8e]/70 pointer-events-none">
             {isRtl ? 'اضغط للمتابعة' : 'CLICK TO CONTINUE'}
           </span>
         )}

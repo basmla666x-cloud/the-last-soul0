@@ -52,6 +52,17 @@ export interface SpriteSheetPack {
   /** Seamless 2x4 biome ground tilesets (opaque full-bleed) */
   groundTilesNature?: HTMLImageElement;
   groundTilesGothic?: HTMLImageElement;
+  /** Upgraded Storage Containers: 0=soulClosed, 1=soulOpen, 2=thermalClosed, 3=thermalOpen */
+  storageChests: ExtractedFrame[];
+  /** Animated gothic Soul Furnace frames: 0=dormant, 1=awakening, 2=burning, 3=roaring */
+  soulFurnace: ExtractedFrame[];
+  /** Biome Elevators: iron[0..2] (open, half, closed), winchPulley, brass[0..2] (open, half, closed), runeLiftDeck */
+  elevatorsIron: ExtractedFrame[];
+  winchPulley?: ExtractedFrame;
+  elevatorsBrass: ExtractedFrame[];
+  runeLiftDeck?: ExtractedFrame;
+  /** 4-frame terrifying demonic eye sequence for Chapter One Finale */
+  demonicEyeFrames: ExtractedFrame[];
   /** Cached transparent PNG bust portrait of the hero facing right */
   heroPortraitUrl?: string;
   /** Cached transparent PNG bust portraits for live dialogue box */
@@ -141,6 +152,8 @@ export const STORYBOARD_WOODS_CITY_URL = '/src/assets/images/cutscene_frames_woo
 export const STORYBOARD_CALL_VALLEY_URL = '/src/assets/images/cutscene_frames_call_valley_1797922314470.jpg';
 export const STORYBOARD_SWAMP_ROAD_URL = '/src/assets/images/cutscene_frames_swamp_road_1797922314974.jpg';
 export const STORYBOARD_ROOFTOP_DAWN_URL = '/src/assets/images/cutscene_frames_rooftop_dawn_1797922314927.jpg';
+export const DEMONIC_EYE_SHEET_URL = '/src/assets/images/demonic_eye_sheet_1798291716432.jpg';
+export const CHAPTER2_GLITCH_BG_URL = '/src/assets/images/chapter2_glitch_bg_1798291718271.jpg';
 
 export const SPRITE_SHEET_URLS = {
   hero: '/src/assets/images/hero_spritesheet_1797883388360.jpg',
@@ -198,6 +211,9 @@ export const SPRITE_SHEET_URLS = {
   groundTilesGothic: '/src/assets/images/ground_tiles_gothic_1798277698235.jpg',
   worldPropsA: '/src/assets/images/world_props_a_1798277700513.jpg',
   worldPropsB: '/src/assets/images/world_props_b_1798277699596.jpg',
+  storageFurnace: '/src/assets/images/storage_furnace_sheet_1798291716418.jpg',
+  elevatorsBiome: '/src/assets/images/elevators_biome_sheet_1798291715567.jpg',
+  demonicEye: DEMONIC_EYE_SHEET_URL,
 } as const;
 
 let cachedPack: SpriteSheetPack | null = null;
@@ -542,6 +558,41 @@ function slicePngSheet(
   return frames;
 }
 
+/**
+ * Slices an opaque dark-background multi-panel animation sheet (e.g. 2x2 demonic eye)
+ * on its uniform grid with an inset margin to strip any faint quadrant divider lines.
+ */
+function sliceOpaqueGridSheet(
+  img: HTMLImageElement,
+  rows: number,
+  cols: number,
+  inset = 10
+): ExtractedFrame[] {
+  const srcW = img.naturalWidth;
+  const srcH = img.naturalHeight;
+  const cellW = Math.floor(srcW / cols);
+  const cellH = Math.floor(srcH / rows);
+  const frames: ExtractedFrame[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const sx = c * cellW + inset;
+      const sy = r * cellH + inset;
+      const tw = Math.max(1, cellW - inset * 2);
+      const th = Math.max(1, cellH - inset * 2);
+      const fc = document.createElement('canvas');
+      fc.width = tw;
+      fc.height = th;
+      const fctx = fc.getContext('2d');
+      if (fctx) {
+        fctx.imageSmoothingEnabled = false;
+        fctx.drawImage(img, sx, sy, tw, th, 0, 0, tw, th);
+      }
+      frames.push({ canvas: fc, w: tw, h: th });
+    }
+  }
+  return frames;
+}
+
 function cropBustPortrait(base: ExtractedFrame | undefined, cropFrac = 0.54): string | undefined {
   if (!base || base.w <= 4 || base.h <= 4) return undefined;
   try {
@@ -619,6 +670,11 @@ export function getSpritePack(): SpriteSheetPack {
       heroCombatCombos: [],
       worldPropsA: [],
       worldPropsB: [],
+      storageChests: [],
+      soulFurnace: [],
+      elevatorsIron: [],
+      elevatorsBrass: [],
+      demonicEyeFrames: [],
       fireFrames: [],
       torchFrames: [],
       leverFrames: [],
@@ -768,6 +824,9 @@ export function getSpritePack(): SpriteSheetPack {
         worldPropsBImg,
         groundNatureImg,
         groundGothicImg,
+        storageFurnaceImg,
+        elevatorsBiomeImg,
+        demonicEyeImg,
       ] = await Promise.all([
         loadImage(SPRITE_SHEET_URLS.luciferStaff, true),
         loadImage(SPRITE_SHEET_URLS.heroCombatCombos, true),
@@ -775,10 +834,40 @@ export function getSpritePack(): SpriteSheetPack {
         loadImage(SPRITE_SHEET_URLS.worldPropsB),
         loadImage(SPRITE_SHEET_URLS.groundTilesNature, true),
         loadImage(SPRITE_SHEET_URLS.groundTilesGothic, true),
+        loadImage(SPRITE_SHEET_URLS.storageFurnace, true),
+        loadImage(SPRITE_SHEET_URLS.elevatorsBiome, true),
+        loadImage(SPRITE_SHEET_URLS.demonicEye),
       ]);
       if (!cachedPack) return;
       if (groundNatureImg) cachedPack.groundTilesNature = groundNatureImg;
       if (groundGothicImg) cachedPack.groundTilesGothic = groundGothicImg;
+      if (storageFurnaceImg) {
+        const rows = sliceSheetByRows(storageFurnaceImg, 2, 4, {
+          strictGrid: true,
+          keepCellBounds: true,
+          cellInset: 4,
+        });
+        cachedPack.storageChests = rows[0] ?? [];
+        cachedPack.soulFurnace = rows[1] ?? [];
+      }
+      if (elevatorsBiomeImg) {
+        const rows = sliceSheetByRows(elevatorsBiomeImg, 2, 4, {
+          strictGrid: true,
+          keepCellBounds: true,
+          cellInset: 4,
+        });
+        if (rows[0]) {
+          cachedPack.elevatorsIron = rows[0].slice(0, 3);
+          cachedPack.winchPulley = rows[0][3];
+        }
+        if (rows[1]) {
+          cachedPack.elevatorsBrass = rows[1].slice(0, 3);
+          cachedPack.runeLiftDeck = rows[1][3];
+        }
+      }
+      if (demonicEyeImg) {
+        cachedPack.demonicEyeFrames = sliceOpaqueGridSheet(demonicEyeImg, 2, 2, 10);
+      }
       if (luciferStaffImg) {
         const staffFrames = sliceSheetByRows(luciferStaffImg, 2, 4, {
           strictGrid: true,

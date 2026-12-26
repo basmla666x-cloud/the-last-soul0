@@ -33,11 +33,37 @@ export const AREA_ELEVATORS: Partial<Record<AreaId, ElevatorDef[]>> = {
       x: 1872,
       y: 520,
       endX: 1872,
-      endY: 292,
+      endY: 206,
+      w: 104,
+      h: 18,
+      speed: 148,
+      style: 'iron',
+    },
+  ],
+  station: [
+    {
+      id: 'station_lift_1',
+      x: 2032,
+      y: 520,
+      endX: 2032,
+      endY: 298,
       w: 104,
       h: 18,
       speed: 145,
-      style: 'iron',
+      style: 'brass',
+    },
+  ],
+  valley: [
+    {
+      id: 'valley_lift_1',
+      x: 2196,
+      y: 520,
+      endX: 2196,
+      endY: 196,
+      w: 108,
+      h: 18,
+      speed: 150,
+      style: 'stone',
     },
   ],
   fortress: [
@@ -46,10 +72,10 @@ export const AREA_ELEVATORS: Partial<Record<AreaId, ElevatorDef[]>> = {
       x: 1898,
       y: 520,
       endX: 1898,
-      endY: 290,
+      endY: 204,
       w: 108,
       h: 18,
-      speed: 150,
+      speed: 152,
       style: 'brass',
     },
   ],
@@ -74,6 +100,9 @@ export function createElevatorRuntime(def: ElevatorDef): ElevatorRuntime {
     targetT: 0,
     moving: false,
     doorOpen: 1,
+    phase: 'idle',
+    settleTimer: 0,
+    pulleyAngle: 0,
   };
 }
 
@@ -155,10 +184,18 @@ export function stepElevator(
   const totalDist = Math.max(1, Math.hypot(rt.def.endX - rt.def.x, rt.def.endY - rt.def.y));
   const rate = rt.def.speed / totalDist;
 
+  if (rt.settleTimer > 0) {
+    rt.settleTimer = Math.max(0, rt.settleTimer - dt);
+  }
+
   if (rt.moving) {
-    // Doors close quickly before traveling
-    rt.doorOpen = Math.max(0, rt.doorOpen - dt * 4.5);
-    if (rt.doorOpen <= 0.08) {
+    // Doors close smoothly before traveling; open again on arrival
+    if (rt.doorOpen > 0.08) {
+      rt.phase = 'closing';
+      rt.doorOpen = Math.max(0, rt.doorOpen - dt * 4.2);
+    } else {
+      rt.doorOpen = 0;
+      rt.phase = 'traveling';
       if (rt.t < rt.targetT) {
         rt.t = Math.min(rt.targetT, rt.t + rate * dt);
       } else if (rt.t > rt.targetT) {
@@ -166,22 +203,33 @@ export function stepElevator(
       }
       if (rt.t === rt.targetT) {
         rt.moving = false;
+        rt.settleTimer = 0.35;
+        rt.phase = 'arriving';
         arrived = true;
       }
     }
   } else {
-    rt.doorOpen = Math.min(1, rt.doorOpen + dt * 3.8);
+    if (rt.settleTimer > 0.14) {
+      rt.phase = 'arriving';
+    } else if (rt.doorOpen < 0.99) {
+      rt.phase = 'opening';
+      rt.doorOpen = Math.min(1, rt.doorOpen + dt * 3.6);
+    } else {
+      rt.doorOpen = 1;
+      rt.phase = 'idle';
+    }
   }
 
   const eased = smoothstep(rt.t);
   rt.x = rt.def.x + (rt.def.endX - rt.def.x) * eased;
   rt.y = rt.def.y + (rt.def.endY - rt.def.y) * eased;
 
-  return {
-    dx: rt.x - rt.prevX,
-    dy: rt.y - rt.prevY,
-    arrived,
-  };
+  const dx = rt.x - rt.prevX;
+  const dy = rt.y - rt.prevY;
+  // Rotate overhead winch pulley proportionally to vertical hoist travel
+  rt.pulleyAngle += dy * 0.055;
+
+  return { dx, dy, arrived };
 }
 
 export interface ElevatorInteractMatch {
@@ -200,23 +248,23 @@ export function findElevatorInteraction(
     const def = rt.def;
     const onCab =
       !rt.moving &&
-      pCx >= rt.x - 10 &&
-      pCx <= rt.x + def.w + 10 &&
-      Math.abs(pBottom - rt.y) <= 18;
+      pCx >= rt.x - 12 &&
+      pCx <= rt.x + def.w + 12 &&
+      Math.abs(pBottom - rt.y) <= 22;
     if (onCab) {
       return { runtime: rt, mode: 'ride', nextTarget: rt.t < 0.5 ? 1 : 0 };
     }
     // Check bottom station call button
     const nearStart =
-      Math.abs(pCx - (def.x + def.w / 2)) <= def.w * 0.72 + 28 &&
-      Math.abs(pBottom - def.y) <= 36;
+      Math.abs(pCx - (def.x + def.w / 2)) <= def.w * 0.72 + 34 &&
+      Math.abs(pBottom - def.y) <= 42;
     if (nearStart && rt.t > 0.15) {
       return { runtime: rt, mode: 'call', nextTarget: 0 };
     }
     // Check top station call button
     const nearEnd =
-      Math.abs(pCx - (def.endX + def.w / 2)) <= def.w * 0.72 + 28 &&
-      Math.abs(pBottom - def.endY) <= 36;
+      Math.abs(pCx - (def.endX + def.w / 2)) <= def.w * 0.72 + 34 &&
+      Math.abs(pBottom - def.endY) <= 42;
     if (nearEnd && rt.t < 0.85) {
       return { runtime: rt, mode: 'call', nextTarget: 1 };
     }
@@ -227,9 +275,10 @@ export function findElevatorInteraction(
 export function isPlayerStandingOnElevator(rt: ElevatorRuntime, p: Rect): boolean {
   const pCx = p.x + p.w / 2;
   const pBottom = p.y + p.h;
-  return (
-    pCx >= rt.prevX - 4 &&
-    pCx <= rt.prevX + rt.def.w + 4 &&
-    Math.abs(pBottom - rt.prevY) <= 10
-  );
+  const minX = Math.min(rt.prevX, rt.x) - 8;
+  const maxX = Math.max(rt.prevX, rt.x) + rt.def.w + 8;
+  const distPrev = Math.abs(pBottom - rt.prevY);
+  const distCurr = Math.abs(pBottom - rt.y);
+  const tol = rt.moving ? 20 : 12;
+  return pCx >= minX && pCx <= maxX && Math.min(distPrev, distCurr) <= tol;
 }

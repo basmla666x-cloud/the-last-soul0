@@ -128,38 +128,39 @@ export const GameHud: React.FC<GameHudProps> = ({
     if (ep.stage === 'quote' || ep.stage === 'title') {
       return (
         <div
-          className="fixed inset-0 flex flex-col items-center justify-center text-[#1a1816] px-8 transition-opacity duration-700"
+          data-testid="chapter1-ending-black"
+          className="fixed inset-0 flex flex-col items-center justify-center text-[#e6dfd4] px-8 transition-opacity duration-700 overflow-hidden"
           style={{
             background:
-              'linear-gradient(180deg, #f8e8d2 0%, #f5efe7 48%, #e9edf2 100%)',
+              'radial-gradient(ellipse at center, #0e0709 0%, #050304 56%, #000000 100%)',
           }}
           dir={isRtl ? 'rtl' : 'ltr'}
         >
           {ep.stage === 'quote' ? (
             <div className="text-center space-y-6 max-w-2xl animate-subtle-in">
-              <p className="font-display-auto text-2xl md:text-3xl tracking-wide leading-relaxed text-[#1f1b17]">
+              <p className="font-display-auto text-2xl md:text-3xl tracking-wide leading-relaxed text-[#ece4d8] drop-shadow-[0_2px_16px_rgba(0,0,0,0.9)]">
                 {ui.endingQuote1}
               </p>
               {ep.quoteIndex >= 2 && (
-                <p className="font-display-auto text-xl md:text-2xl tracking-wide leading-relaxed text-[#3a3026] animate-subtle-in">
+                <p className="font-display-auto text-xl md:text-2xl tracking-wide leading-relaxed text-[#c6b9ab] animate-subtle-in">
                   {ui.endingQuote2}
                 </p>
               )}
               {ep.quoteIndex >= 3 && (
-                <p className="font-display-auto text-xl md:text-2xl tracking-wide leading-relaxed text-[#6b4d2e] animate-subtle-in">
+                <p className="font-display-auto text-xl md:text-2xl tracking-wide leading-relaxed text-[#c94a4f] animate-subtle-in drop-shadow-[0_0_20px_rgba(190,34,42,0.45)]">
                   {ui.endingQuote3}
                 </p>
               )}
             </div>
           ) : (
             <div className="text-center space-y-6 animate-subtle-in">
-              <h1 className="font-display-auto text-3xl md:text-5xl tracking-[0.22em] text-[#1a1714]">
+              <h1 className="font-display-auto text-3xl md:text-5xl tracking-[0.22em] text-[#f2e6e6] nf-rgb-echo">
                 {ui.endingEnd}
               </h1>
-              <p className="text-base md:text-lg text-[#4c4033] max-w-lg mx-auto leading-relaxed">
+              <p className="text-base md:text-lg text-[#b99696] max-w-lg mx-auto leading-relaxed">
                 {ui.endingQuote3}
               </p>
-              <p className="text-sm text-[#665e54] tabular-nums">
+              <p className="text-sm text-[#8a7c7c] tabular-nums">
                 {ui.memoriesCollectedLabel}: {hud.collectedMemories.length} / {ALL_MEMORIES.length}
               </p>
             </div>

@@ -23,6 +23,7 @@ import {
   isBossArenaLocked,
   resolveAxisCollisions,
 } from './physics';
+import { getAreaElevators } from './traversal';
 import { CUTSCENES } from './cutscenes';
 import { DIALOGUES, UI_STRINGS } from './localization';
 import { AREAS, ALL_MEMORIES, TOTAL_MEMORIES_COUNT } from './levels';
@@ -619,11 +620,27 @@ test('every elevated platform across all areas is physically reachable and traps
     }
 
     const reachable = new Set(solids);
+    const areaElevators = getAreaElevators(area.id);
     let changed = true;
     while (changed) {
       changed = false;
       for (const dst of oneWays) {
         if (reachable.has(dst)) continue;
+        // Count elevated sanctums serviced by an elevator starting on a reachable surface
+        const servedByLift = areaElevators.some(
+          (el) =>
+            Math.abs(el.endY - dst.y) <= 4 &&
+            el.endX + el.w > dst.x &&
+            el.endX < dst.x + dst.w &&
+            [...reachable].some(
+              (src) => Math.abs(el.y - src.y) <= 6 && el.x + el.w > src.x && el.x < src.x + src.w
+            )
+        );
+        if (servedByLift) {
+          reachable.add(dst);
+          changed = true;
+          continue;
+        }
         for (const src of reachable) {
           const dy = src.y - dst.y;
           const dx = dst.x > src.x + src.w ? dst.x - (src.x + src.w) : src.x > dst.x + dst.w ? src.x - (dst.x + dst.w) : 0;

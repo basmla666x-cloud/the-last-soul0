@@ -305,6 +305,15 @@ export class NoForgivenessEngine {
     }
   }
 
+  public skipOpening(): void {
+    if (this.phase !== 'opening_black') return;
+    this.phase = 'playing';
+    this.audio.setTheme(this.stage.musicTheme);
+    this.psychCaptionTimer = 3.2;
+    this.bannerTimer = 3.8;
+    this.emitSnapshot();
+  }
+
   public restartStage(): void {
     this.loadStage(this.stage.id, false);
   }
@@ -1093,16 +1102,22 @@ export class NoForgivenessEngine {
       }
     }
 
-    // Opening black hospital beep sequence
+    // Opening pure-black dark glitch & hospital beep sequence
     if (this.phase === 'opening_black') {
       this.openingTimer += dt;
-      if (this.openingTimer >= 0.8 && this.openingBeepCount === 0) {
+      if (this.openingTimer >= 0.9 && this.openingBeepCount === 0) {
         this.openingBeepCount = 1;
         this.audio.playMedicalBeep();
-      } else if (this.openingTimer >= 2.2 && this.openingBeepCount === 1) {
+      } else if (this.openingTimer >= 2.6 && this.openingBeepCount === 1) {
         this.openingBeepCount = 2;
+        this.audio.playGlitchBurst(0.18);
+      } else if (this.openingTimer >= 4.4 && this.openingBeepCount === 2) {
+        this.openingBeepCount = 3;
         this.audio.playMedicalBeep();
-      } else if (this.openingTimer >= 4.4) {
+      } else if (this.openingTimer >= 6.1 && this.openingBeepCount === 3) {
+        this.openingBeepCount = 4;
+        this.audio.playGlitchBurst(0.24);
+      } else if (this.openingTimer >= 7.8) {
         this.phase = 'playing';
         this.audio.setTheme(this.stage.musicTheme);
         this.psychCaptionTimer = 3.2;
@@ -1110,7 +1125,7 @@ export class NoForgivenessEngine {
         this.emitSnapshot();
       }
       this.hudTimer += dt;
-      if (this.hudTimer >= 0.12) {
+      if (this.hudTimer >= 0.1) {
         this.hudTimer = 0;
         this.emitSnapshot();
       }
@@ -2590,9 +2605,12 @@ export class NoForgivenessEngine {
     const totalLogs = NF_AUDIO_LOGS.length;
     const collectedLogs = this.save.collectedAudioLogs.length;
 
-    const openingLines = this.phase === 'opening_black'
-      ? [lang === 'ar' ? NF_POST_ENDING_GATE.openingBlackAr : NF_POST_ENDING_GATE.openingBlackEn]
-      : [];
+    const openingLines = (() => {
+      if (this.phase !== 'opening_black') return [];
+      const frags = lang === 'ar' ? NF_POST_ENDING_GATE.introFragmentsAr : NF_POST_ENDING_GATE.introFragmentsEn;
+      const idx = Math.min(frags.length - 1, Math.floor((this.openingTimer / 7.6) * frags.length));
+      return frags.slice(0, idx + 1);
+    })();
 
     this.onSnapshot({
       phase: this.phase,
