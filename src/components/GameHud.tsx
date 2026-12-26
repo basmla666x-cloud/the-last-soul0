@@ -254,173 +254,249 @@ export const GameHud: React.FC<GameHudProps> = ({
               />
             </div>
 
-            {/* Soul bar (blazes crimson-violet during Soul Resonance!) */}
-            <div className="flex items-baseline justify-between gap-2 leading-none pt-0.5">
-              <span
-                className={`text-[9px] lg:text-[10px] tracking-[0.14em] font-medium ${
-                  hud.soulResonanceActive ? 'text-[#ff9fb0]' : 'text-[#b4cde3]'
-                }`}
-              >
-                {hud.soulResonanceActive
-                  ? isRtl
-                    ? 'رنين الروح'
-                    : 'SOUL RESONANCE'
-                  : ui.soulLabel}
-              </span>
-              <span
-                className={`text-[10px] lg:text-[11px] font-mono tabular-nums ${
-                  hud.soulResonanceActive ? 'text-[#ffd4dc]' : 'text-[#d8e8f8]'
-                }`}
-              >
-                {hud.soulResonanceActive
-                  ? `${Math.round((hud.soulResonanceRatio ?? 0) * 100)}%`
-                  : hud.soul}
-              </span>
-            </div>
-            <div
-              className={`relative h-1.5 w-full bg-[#07090d]/70 border overflow-hidden ${
-                hud.soulResonanceActive ? 'border-[#ff5c72]/80' : 'border-[#9ac0e3]/28'
-              }`}
-            >
-              <div
-                className="absolute inset-y-0 start-0 transition-all duration-100"
-                style={{
-                  width: `${
-                    hud.soulResonanceActive
-                      ? Math.max(0, Math.min(100, (hud.soulResonanceRatio ?? 0) * 100))
-                      : soulPct
-                  }%`,
-                  background: hud.soulResonanceActive
-                    ? 'linear-gradient(90deg, #b5179e 0%, #e63946 65%, #ffbe5c 100%)'
-                    : '#8ec2f0',
-                }}
-              />
-            </div>
-
-            {/* Souls counter + Lantern bonus + Mend & Parry cues */}
-            <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-mono tabular-nums pointer-events-auto leading-none">
-              <div className="flex items-center gap-1 text-[#b8dffb]">
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#c9eaff]" />
-                <span>{ui.soulsLabel} {hud.soulsCollected}</span>
-                {hud.lanternBonusDamage > 0 && (
-                  <span className="text-[#f5da98]">+{hud.lanternBonusDamage}</span>
-                )}
-                {hud.resonanceBuffActive && (
-                  <span
-                    data-testid="hud-resonance-indicator"
-                    className="ms-1 text-[9px] tracking-[0.14em] text-[#ffe19c] uppercase"
-                  >
-                    {isRtl ? 'رنين' : 'ECHO'}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <span
-                  data-testid="hud-parry-cue"
-                  className={`text-[9px] tracking-[0.08em] ${
-                    hud.parryActive ? 'text-[#ffe699]' : 'text-[#c9d2df]/65'
-                  }`}
-                >
-                  [C] {isRtl ? 'صدّ' : 'PARRY'}
-                </span>
-                {hud.canMend && (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    onClick={(e) => {
-                      e.currentTarget.blur();
-                      onMend();
-                    }}
-                    className="text-[#f8da94] hover:underline cursor-pointer"
-                  >
-                    [F] {ui.mendAction}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Direct Tap-to-Switch Real-Art Weapon Icons (transparent floating slots) */}
-            <div
-              className="flex items-center gap-1.5 pt-1 pointer-events-auto"
-              aria-label={isRtl ? 'الأسلحة' : 'Weapons'}
-            >
-              {WEAPON_ORDER.map((wid, idx) => {
-                const unlocked = hud.unlockedWeapons.includes(wid);
-                const active = hud.activeWeaponId === wid;
-                const wDef = WEAPONS[wid];
-                const iconUrl = weaponUrls[wid];
-                if (!unlocked) return null;
-                return (
-                  <button
-                    key={wid}
-                    type="button"
-                    tabIndex={-1}
-                    aria-pressed={active}
-                    data-testid={`hud-weapon-${wid}`}
-                    title={`${idx + 1}: ${isRtl ? wDef.nameAr : wDef.nameEn} — ${isRtl ? wDef.perkAr : wDef.perkEn}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.blur();
-                      onSelectWeapon(wid);
-                    }}
-                    className={`w-8 h-8 lg:w-8 lg:h-8 flex items-center justify-center border transition-transform active:scale-90 cursor-pointer touch-manipulation ${
-                      active
-                        ? wid === 'lucifer_staff'
-                          ? 'border-[#ff7b54] bg-[#781726]/38 scale-105'
-                          : 'border-[#f4e8ca] bg-[#e6d5b2]/18 scale-105'
-                        : 'border-[#d6cfc2]/28 bg-[#0b0e14]/35 hover:border-[#e8dfc8]/65 opacity-75 hover:opacity-100'
+            {/* Unified Shared Soul Energy Meter (recharges ONLY from RED enemy-dropped energy orbs!) */}
+            {(() => {
+              const displayPct = hud.soulPct ?? Math.round(soulPct);
+              const isStaff = hud.activeWeaponId === 'lucifer_staff';
+              const isResReady = Boolean(hud.resonanceAvailable);
+              const resGlyph = hud.controllerConnected
+                ? hud.isPlayStationController
+                  ? 'R1+□'
+                  : 'R1+X'
+                : 'R';
+              const infGlyph = hud.controllerConnected
+                ? hud.isPlayStationController
+                  ? 'R1+△'
+                  : 'R1+Y'
+                : 'G';
+              const soulCost = hud.infernalSoulCost ?? 15;
+              const energyCostPct = hud.infernalEnergyCostPct ?? 70;
+              const energyReady = hud.infernalEnergyReady ?? displayPct >= 100;
+              const soulsReady = hud.infernalSoulsReady ?? hud.soulsCollected >= soulCost;
+              const infReady = Boolean(hud.infernalReady);
+              return (
+                <>
+                  <div className="flex items-baseline justify-between gap-2 leading-none pt-0.5">
+                    <span
+                      className={`text-[9px] lg:text-[10px] tracking-[0.12em] font-medium flex items-center gap-1 ${
+                        energyReady ? 'text-[#ffd0b8]' : 'text-[#ff8f99]'
+                      }`}
+                    >
+                      <span
+                        className="inline-block w-1.5 h-1.5 rotate-45 bg-[#ff2940] shadow-[0_0_5px_rgba(255,41,64,0.9)]"
+                        aria-hidden="true"
+                      />
+                      {isRtl ? 'طاقة الروح' : 'SOUL ENERGY'}
+                    </span>
+                    <span
+                      dir="ltr"
+                      data-testid="hud-soul-energy-pct"
+                      className={`text-[10px] lg:text-[11px] font-mono tabular-nums ${
+                        energyReady ? 'text-[#ffe699] font-semibold' : 'text-[#ffc9ce]'
+                      }`}
+                    >
+                      {displayPct}%
+                    </span>
+                  </div>
+                  <div
+                    className={`relative h-1.5 w-full bg-[#120608]/85 border overflow-hidden ${
+                      energyReady ? 'border-[#ff9f54]/90 shadow-[0_0_8px_rgba(255,70,84,0.55)]' : 'border-[#ff4252]/40'
                     }`}
                   >
-                    {iconUrl ? (
-                      <img
-                        src={iconUrl}
-                        alt={isRtl ? wDef.nameAr : wDef.nameEn}
-                        className="w-6 h-6 object-contain pointer-events-none"
-                      />
-                    ) : (
-                      <span className="text-[10px] font-mono text-[#eae2d2]">{idx + 1}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                    <div
+                      className="absolute inset-y-0 start-0 transition-all duration-100"
+                      style={{
+                        width: `${displayPct}%`,
+                        background: energyReady
+                          ? 'linear-gradient(90deg, #e61c34 0%, #ff5a36 60%, #ffe08a 100%)'
+                          : 'linear-gradient(90deg, #7c0d20 0%, #e6263c 78%, #ff6b78 100%)',
+                      }}
+                    />
+                  </div>
 
-            {/* Dedicated Lucifer's Staff — Infernal Judgment Charge Meter (exactly 1 cast per 10 souls) */}
-            {(hud.activeWeaponId === 'lucifer_staff' || (hud.unlockedWeapons.includes('lucifer_staff') && hud.infernalReady)) && (
-              <div
-                data-testid="hud-infernal-meter"
-                className="flex flex-col gap-0.5 pt-1 max-w-[178px]"
-              >
-                <div className="flex items-center justify-between text-[9px] font-mono leading-none">
-                  <span className={hud.infernalReady ? 'text-[#ffd07a] tracking-[0.08em]' : 'text-[#e09ca8]'}>
-                    {hud.infernalReady
-                      ? isRtl
-                        ? '[G] الحكم الجحيمي جاهز'
-                        : '[G] INFERNAL JUDGMENT'
-                      : isRtl
-                      ? 'شحن الجحيم'
-                      : 'INFERNAL CHARGE'}
-                  </span>
-                  <span className="text-[#ffd4c2] tabular-nums">
-                    {hud.infernalSouls ?? 0}/{hud.infernalSoulCost ?? 10}
-                  </span>
-                </div>
-                <div className="relative h-1.5 w-full bg-[#12070c]/85 border border-[#e63946]/45 overflow-hidden">
+                  {/* Independent active Soul Resonance duration countdown (never hides actual Soul Meter!) */}
+                  {hud.soulResonanceActive && (
+                    <div data-testid="hud-resonance-active" className="flex flex-col gap-0.5 pt-0.5">
+                      <div className="flex items-center justify-between text-[8.5px] font-mono leading-none text-[#f4b0ff]">
+                        <span>{isRtl ? 'رنين الروح مفعّل' : 'RESONANCE ACTIVE'}</span>
+                        <span className="tabular-nums">
+                          {Math.round((hud.soulResonanceRatio ?? 0) * 100)}%
+                        </span>
+                      </div>
+                      <div className="relative h-1 w-full bg-[#140718]/85 border border-[#c77dff]/50 overflow-hidden">
+                        <div
+                          className="absolute inset-y-0 start-0 transition-all duration-100"
+                          style={{
+                            width: `${Math.max(0, Math.min(100, (hud.soulResonanceRatio ?? 0) * 100))}%`,
+                            background: 'linear-gradient(90deg, #b5179e 0%, #e63946 65%, #ffbe5c 100%)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Collected Souls (cyan/blue HP-restoring soul inventory) + Parry & Mend cues */}
+                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-mono tabular-nums pointer-events-auto leading-none">
+                    <div className="flex items-center gap-1 text-[#b8dffb]" data-testid="hud-souls-count">
+                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#c9eaff]" />
+                      <span>{ui.soulsLabel} {hud.soulsCollected}</span>
+                      {hud.lanternBonusDamage > 0 && (
+                        <span dir="ltr" className="text-[#f5da98]">+{hud.lanternBonusDamage}</span>
+                      )}
+                      {hud.resonanceBuffActive && (
+                        <span
+                          data-testid="hud-resonance-indicator"
+                          className="ms-1 text-[9px] tracking-[0.14em] text-[#ffe19c] uppercase"
+                        >
+                          {isRtl ? 'رنين' : 'ECHO'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        data-testid="hud-parry-cue"
+                        className={`text-[9px] tracking-[0.08em] ${
+                          hud.parryActive ? 'text-[#ffe699]' : 'text-[#c9d2df]/65'
+                        }`}
+                      >
+                        [C] {isRtl ? 'صدّ' : 'PARRY'}
+                      </span>
+                      {hud.canMend && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            onMend();
+                          }}
+                          className="text-[#f8da94] hover:underline cursor-pointer"
+                        >
+                          [F] {ui.mendAction}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Direct Tap-to-Switch Real-Art Weapon Icons (transparent floating slots) */}
                   <div
-                    className="absolute inset-y-0 start-0 transition-all duration-150"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        ((hud.infernalSouls ?? 0) / Math.max(1, hud.infernalSoulCost ?? 10)) * 100
-                      )}%`,
-                      background: hud.infernalReady
-                        ? 'linear-gradient(90deg, #ff3b3b 0%, #ff9933 65%, #ffe699 100%)'
-                        : 'linear-gradient(90deg, #6b1d3d 0%, #c92a3e 100%)',
-                    }}
-                  />
-                </div>
-              </div>
-            )}
+                    className="flex items-center gap-1.5 pt-1 pointer-events-auto"
+                    aria-label={isRtl ? 'الأسلحة' : 'Weapons'}
+                  >
+                    {WEAPON_ORDER.map((wid, idx) => {
+                      const unlocked = hud.unlockedWeapons.includes(wid);
+                      const active = hud.activeWeaponId === wid;
+                      const wDef = WEAPONS[wid];
+                      const iconUrl = weaponUrls[wid];
+                      if (!unlocked) return null;
+                      return (
+                        <button
+                          key={wid}
+                          type="button"
+                          tabIndex={-1}
+                          aria-pressed={active}
+                          data-testid={`hud-weapon-${wid}`}
+                          title={`${idx + 1}: ${isRtl ? wDef.nameAr : wDef.nameEn} — ${isRtl ? wDef.perkAr : wDef.perkEn}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.currentTarget.blur();
+                            onSelectWeapon(wid);
+                          }}
+                          className={`w-8 h-8 lg:w-8 lg:h-8 flex items-center justify-center border transition-transform active:scale-90 cursor-pointer touch-manipulation ${
+                            active
+                              ? wid === 'lucifer_staff'
+                                ? 'border-[#ff7b54] bg-[#781726]/38 scale-105'
+                                : 'border-[#f4e8ca] bg-[#e6d5b2]/18 scale-105'
+                              : 'border-[#d6cfc2]/28 bg-[#0b0e14]/35 hover:border-[#e8dfc8]/65 opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          {iconUrl ? (
+                            <img
+                              src={iconUrl}
+                              alt={isRtl ? wDef.nameAr : wDef.nameEn}
+                              className="w-6 h-6 object-contain pointer-events-none"
+                            />
+                          ) : (
+                            <span className="text-[10px] font-mono text-[#eae2d2]">{idx + 1}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Active Ability Readiness Panel (weapon-gated, zero ambiguity!) */}
+                  {isStaff ? (
+                    <div
+                      data-testid="hud-infernal-meter"
+                      className={`flex flex-col gap-0.5 pt-1 max-w-[186px] text-[9px] font-mono leading-tight`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={
+                            infReady ? 'text-[#ffd47a] tracking-[0.06em] font-semibold' : 'text-[#e0a2ac]'
+                          }
+                        >
+                          [{infGlyph}] {isRtl ? 'النجمة الخماسية' : 'PENTAGRAM STRIKE'}
+                        </span>
+                        <span dir="ltr" className={infReady ? 'text-[#ffe699]' : 'text-[#a89ea2]'}>
+                          {infReady
+                            ? isRtl
+                              ? 'جاهز'
+                              : 'READY'
+                            : `-${energyCostPct}%`}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[8.5px] tabular-nums">
+                        <span className={energyReady ? 'text-[#ffcf88]' : 'text-[#ff7f8a]'}>
+                          {isRtl ? 'طاقة' : 'ENERGY'}{' '}
+                          <span dir="ltr">{displayPct}%/100%</span>
+                        </span>
+                        <span className={soulsReady ? 'text-[#c9eaff]' : 'text-[#8ea6bc]'}>
+                          {isRtl ? 'أرواح' : 'SOULS'}{' '}
+                          <span dir="ltr">{hud.soulsCollected}/{soulCost}</span>
+                        </span>
+                      </div>
+                      <div className="relative h-1 w-full bg-[#12070c]/85 border border-[#e63946]/45 overflow-hidden">
+                        <div
+                          className="absolute inset-y-0 start-0 transition-all duration-150"
+                          style={{
+                            width: `${Math.min(100, (hud.soulsCollected / Math.max(1, soulCost)) * 100)}%`,
+                            background: infReady
+                              ? 'linear-gradient(90deg, #ff3b3b 0%, #ff9933 65%, #ffe699 100%)'
+                              : 'linear-gradient(90deg, #3574a8 0%, #6bc4ff 100%)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      data-testid="hud-resonance-cue"
+                      className="flex items-center justify-between gap-2 pt-0.5 max-w-[186px] text-[9px] font-mono leading-none"
+                    >
+                      <span
+                        className={
+                          isResReady
+                            ? 'text-[#ffe08a] tracking-[0.06em] font-semibold'
+                            : 'text-[#d49aa4]/75'
+                        }
+                      >
+                        [{resGlyph}] {isRtl ? 'رنين الروح' : 'RESONANCE'}
+                      </span>
+                      <span className={isResReady ? 'text-[#ffcf70]' : 'text-[#b8868f]'}>
+                        {hud.soulResonanceActive
+                          ? isRtl
+                            ? 'نشط'
+                            : 'ACTIVE'
+                          : isResReady
+                          ? isRtl
+                            ? 'جاهز'
+                            : 'READY'
+                          : `${displayPct}%`}
+                      </span>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
 

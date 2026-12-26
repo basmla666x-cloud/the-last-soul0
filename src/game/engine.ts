@@ -75,12 +75,26 @@ import {
   INFERNAL_DAMAGE,
   INFERNAL_DURATION,
   INFERNAL_IMPACT_TIME,
-  INFERNAL_SOUL_COST,
   createEmptyInfernalState,
   drawInfernalJudgment,
   findInfernalTarget,
   type InfernalJudgmentState,
 } from './systems/infernalJudgment';
+import {
+  INFERNAL_SOUL_COST,
+  SOUL_ENERGY_PER_ORB,
+  SOUL_RESONANCE_COOLDOWN,
+  SOUL_RESONANCE_DURATION,
+  clampSoul,
+  gainSoulEnergy,
+  getSoulAbilityHudState,
+  getSoulEnergyDropCount,
+  getSoulPercent,
+  spendSoulEnergy,
+  tryActivateInfernalJudgment,
+  tryActivateSoulResonance,
+  type SoulOrbKind,
+} from './systems/soulEnergy';
 import {
   CHESTS_BY_AREA,
   drawChest,
@@ -184,6 +198,7 @@ interface SoulOrb {
   r: number;
   life: number;
   age: number;
+  kind: SoulOrbKind;
 }
 
 interface EnemyRuntime {
@@ -323,7 +338,7 @@ export class GameEngine {
     hp: PLAYER_PHYSICS.maxHp as number,
     maxHp: PLAYER_PHYSICS.maxHp as number,
     ghostHp: PLAYER_PHYSICS.maxHp as number,
-    soul: PLAYER_PHYSICS.maxSoul as number,
+    soul: 0,
     maxSoul: PLAYER_PHYSICS.maxSoul as number,
     scaleX: 1,
     scaleY: 1,
@@ -452,14 +467,13 @@ export class GameEngine {
   private chromaticOriginY = 0;
   private slowMoTimer = 0;
 
-  // Soul Resonance System (auto-empowers weapon at 100% Soul with dark-fire waves)
+  // Soul Resonance System (manual activation at 100% Soul Meter; unavailable with Lucifer's Staff)
   private soulResonanceActive = false;
   private soulResonanceTimer = 0;
   private soulResonanceCooldown = 0;
-  private readonly soulResonanceDuration = 8.5;
+  private readonly soulResonanceDuration = SOUL_RESONANCE_DURATION;
 
-  // Lucifer's Staff dedicated soul-charge & Infernal Judgment state
-  private infernalSouls = 0;
+  // Lucifer's Staff — Pentagram Strike state (shares the single Soul Meter + 15 collected souls)
   private infernalState: InfernalJudgmentState = createEmptyInfernalState();
 
   // Traveling dark-fire energy waves fired during Soul Resonance
@@ -714,7 +728,9 @@ export class GameEngine {
     this.virtualUpHeld = upHeld;
   }
 
-  public triggerVirtualAction(action: 'jump' | 'attack' | 'heavy' | 'interact' | 'mend'): void {
+  public triggerVirtualAction(
+    action: 'jump' | 'attack' | 'heavy' | 'interact' | 'mend' | 'resonance' | 'infernal'
+  ): void {
     this.audio.unlock();
     if (this.mode === 'cutscene') {
       if (action === 'jump' || action === 'interact') {
@@ -734,6 +750,8 @@ export class GameEngine {
     else if (action === 'heavy') this.justPressedKeys.add(this.settings.bindings.heavyAttack);
     else if (action === 'interact') this.justPressedKeys.add(this.settings.bindings.interact);
     else if (action === 'mend') this.tryMendLantern();
+    else if (action === 'resonance') this.trySoulResonance();
+    else if (action === 'infernal') this.tryInfernalJudgment();
   }
 
   public releaseVirtualJump(): void {
@@ -883,10 +901,13 @@ export class GameEngine {
       } else if (code === 'KeyF') {
         this.tryMendLantern();
         return;
-      } else if (code === 'KeyC' || code === 'KeyR') {
+      } else if (code === 'KeyC') {
         this.tryParry();
         return;
-      } else if (code === 'KeyG' || code === 'KeyX') {
+      } else if (code === 'KeyR') {
+        this.trySoulResonance();
+        return;
+      } else if (code === 'KeyG') {
         this.tryInfernalJudgment();
         return;
       }
@@ -968,7 +989,11 @@ export class GameEngine {
     this.player.maxHp = PLAYER_PHYSICS.maxHp;
     this.player.hp = PLAYER_PHYSICS.maxHp;
     this.player.ghostHp = PLAYER_PHYSICS.maxHp;
-    this.player.soul = PLAYER_PHYSICS.maxSoul;
+    this.player.soul = 0;
+    this.soulResonanceActive = false;
+    this.soulResonanceTimer = 0;
+    this.soulResonanceCooldown = 0;
+    this.infernalState = createEmptyInfernalState();
     this.player.dead = false;
     this.introTimer = 0;
     this.introLastTickSec = -1;
@@ -1048,7 +1073,11 @@ export class GameEngine {
     this.memoryPopup = null;
     this.player.hp = this.player.maxHp;
     this.player.ghostHp = this.player.maxHp;
-    this.player.soul = this.player.maxSoul;
+    this.player.soul = 0;
+    this.soulResonanceActive = false;
+    this.soulResonanceTimer = 0;
+    this.soulResonanceCooldown = 0;
+    this.infernalState = createEmptyInfernalState();
     this.player.dead = false;
     this.startArea(areaId, false);
     this.setMode('playing');
@@ -1086,8 +1115,12 @@ export class GameEngine {
       this.player.maxHp = Math.max(data.maxHp || PLAYER_PHYSICS.maxHp, PLAYER_PHYSICS.maxHp + shrineBonus);
       this.player.hp = Math.min(this.player.maxHp, Math.max(25, data.hp || this.player.maxHp));
       this.player.ghostHp = this.player.hp;
-      this.player.soul = data.soul ?? PLAYER_PHYSICS.maxSoul;
       this.player.maxSoul = data.maxSoul || PLAYER_PHYSICS.maxSoul;
+      this.player.soul = clampSoul(data.soul ?? 0, this.player.maxSoul);
+      this.soulResonanceActive = false;
+      this.soulResonanceTimer = 0;
+      this.soulResonanceCooldown = 0;
+      this.infernalState = createEmptyInfernalState();
       this.player.dead = false;
       this.startArea(data.areaId, false);
       this.recomputeSolvedGates(false);
@@ -1182,7 +1215,11 @@ export class GameEngine {
     this.clearInputs();
     this.player.hp = this.player.maxHp;
     this.player.ghostHp = this.player.maxHp;
-    this.player.soul = this.player.maxSoul;
+    this.player.soul = 0;
+    this.soulResonanceActive = false;
+    this.soulResonanceTimer = 0;
+    this.soulResonanceCooldown = 0;
+    this.infernalState = createEmptyInfernalState();
     this.player.dead = false;
     this.startArea(this.areaId, false);
     this.setMode('playing');
@@ -2219,38 +2256,10 @@ export class GameEngine {
     if (this.soulResonanceCooldown > 0) {
       this.soulResonanceCooldown = Math.max(0, this.soulResonanceCooldown - dt);
     }
-    // Auto-ignite Soul Resonance when Soul reaches 100%!
-    if (
-      !this.soulResonanceActive &&
-      this.soulResonanceCooldown <= 0 &&
-      this.player.soul >= this.player.maxSoul &&
-      !this.player.dead
-    ) {
-      this.soulResonanceActive = true;
-      this.soulResonanceTimer = this.soulResonanceDuration;
-      this.chromaticAberrationTimer = Math.max(this.chromaticAberrationTimer, 0.34);
-      this.chromaticOriginX = this.player.x + this.player.w / 2;
-      this.chromaticOriginY = this.player.y + this.player.h / 2;
-      this.camZoom = Math.max(this.camZoom, 1.045);
-      this.addShake(0.35);
-      this.audio.playSoulResonanceIgnite();
-      this.spawnShockwave(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, 128, '#e63946', 0.42, 4);
-      this.spawnParticles(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, 24, '#c77dff', 210, -90, 3.4, 0.6);
-      this.floatingTexts.push({
-        x: this.player.x + this.player.w / 2,
-        y: this.player.y - 24,
-        vy: -42,
-        text: this.settings.language === 'ar' ? 'رنين الروح!' : 'SOUL RESONANCE!',
-        color: '#ff96a6',
-        life: 1.05,
-        maxLife: 1.05,
-        big: true,
-      });
-    }
+    // Soul Resonance buff countdown runs independently — NEVER auto-activates and NEVER overwrites player.soul!
     if (this.soulResonanceActive) {
       this.soulResonanceTimer -= dt;
-      this.player.soul = Math.max(35, Math.round((this.soulResonanceTimer / this.soulResonanceDuration) * this.player.maxSoul));
-      if (Math.random() < dt * 15) {
+      if (this.activeWeaponId !== 'lucifer_staff' && Math.random() < dt * 15) {
         this.spawnParticles(
           this.player.x + this.player.w / 2 + (Math.random() - 0.5) * 30,
           this.player.y + this.player.h * (0.2 + Math.random() * 0.7),
@@ -2265,7 +2274,7 @@ export class GameEngine {
       if (this.soulResonanceTimer <= 0 || this.player.dead) {
         this.soulResonanceActive = false;
         this.soulResonanceTimer = 0;
-        this.soulResonanceCooldown = 9.0;
+        this.soulResonanceCooldown = SOUL_RESONANCE_COOLDOWN;
       }
     }
 
@@ -2533,8 +2542,12 @@ export class GameEngine {
     if (attackPressed) this.justPressedKeys.add(this.settings.bindings.attack);
     if (heavyPressed) this.justPressedKeys.add(this.settings.bindings.heavyAttack);
 
-    // R1 (default) cycles weapons forward! L2 / R2 also supported if distinct
-    if (switchWeaponPressed) {
+    // Unified chorded ability controls (zero conflict with normal attack or weapon switch!)
+    if (gp.resonancePressed) {
+      this.trySoulResonance();
+    } else if (gp.infernalPressed) {
+      this.tryInfernalJudgment();
+    } else if (switchWeaponPressed) {
       this.cycleWeapon(1);
     } else if (prevWeaponPressed) {
       this.cycleWeapon(-1);
@@ -2828,10 +2841,7 @@ export class GameEngine {
     // Delayed ghost HP drain bar
     p.ghostHp = approach(p.ghostHp, p.hp, 42 * dt);
 
-    // Passive slow soul trickle
-    if (!p.dead) {
-      p.soul = Math.min(p.maxSoul, p.soul + dt * 3.2);
-    }
+    // Soul Meter has NO automatic regeneration over time — recharges strictly from red Soul Energy orbs!
 
     if (p.dead) {
       p.deathTimer += dt;
@@ -2914,7 +2924,7 @@ export class GameEngine {
       p.soulPulseCooldown <= 0 &&
       p.soul >= PLAYER_PHYSICS.soulPulseCost
     ) {
-      p.soul -= PLAYER_PHYSICS.soulPulseCost;
+      p.soul = spendSoulEnergy(p.soul, p.maxSoul, PLAYER_PHYSICS.soulPulseCost);
       p.soulPulseCooldown = PLAYER_PHYSICS.soulPulseCooldown;
       p.soulPulseWaveTimer = 0.42;
       p.hp = Math.min(p.maxHp, p.hp + PLAYER_PHYSICS.soulPulseHeal);
@@ -3145,7 +3155,7 @@ export class GameEngine {
               e.deadTimer = 0;
               this.enemiesDefeated++;
               this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
-              this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
+              this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind), getSoulEnergyDropCount(e.kind));
               this.spawnParticles(e.x + e.w / 2, e.y + e.h / 2, 18, '#8ba0ba', 230, 80, 3.5, 0.5);
               this.spawnShockwave(e.x + e.w / 2, e.y + e.h / 2, 54, '#c9e0f5', 0.26, 2.2);
             } else {
@@ -3327,7 +3337,6 @@ export class GameEngine {
         e.hp -= dmg;
         e.vx = p.facing * (isHeavy ? 210 : 125) * weapon.knockbackMult;
         e.vy = -90 * Math.min(1.4, weapon.knockbackMult);
-        p.soul = Math.min(p.maxSoul, p.soul + weapon.soulGain + (isHeavy ? 4 : 0));
         if (weapon.lifesteal > 0) {
           p.hp = Math.min(p.maxHp, p.hp + weapon.lifesteal);
         }
@@ -3340,7 +3349,7 @@ export class GameEngine {
           e.deadTimer = 0;
           this.enemiesDefeated++;
           this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
-          this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
+          this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind), getSoulEnergyDropCount(e.kind));
           this.spawnParticles(e.x + e.w / 2, e.y + e.h / 2, 20, '#8ba0ba', 240, 80, 3.5, 0.55);
           this.spawnShockwave(e.x + e.w / 2, e.y + e.h / 2, 58, '#c9e0f5', 0.28, 2.5);
         } else {
@@ -3372,7 +3381,6 @@ export class GameEngine {
           isHeavy || canBreakShield,
           b.shieldActive ? '#9ec4e6' : isHeavy ? '#ffd478' : '#f4efe4'
         );
-        p.soul = Math.min(p.maxSoul, p.soul + weapon.soulGain);
         if (weapon.lifesteal > 0) {
           p.hp = Math.min(p.maxHp, p.hp + weapon.lifesteal);
         }
@@ -3430,7 +3438,7 @@ export class GameEngine {
           e.deadTimer = 0;
           this.enemiesDefeated++;
           this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
-          this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
+          this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind), getSoulEnergyDropCount(e.kind));
         } else {
           e.state = 'hurt';
           e.stateTimer = 0.3;
@@ -3479,7 +3487,7 @@ export class GameEngine {
       if (b.def.id === 'despair') {
         markPart1Cleared();
       }
-      this.spawnSoulOrbs(b.x + b.w / 2, b.y + b.h * 0.4, getSoulDropCount('boss'));
+      this.spawnSoulOrbs(b.x + b.w / 2, b.y + b.h * 0.4, getSoulDropCount('boss'), getSoulEnergyDropCount('boss'));
       this.hitstopTimer = 0.08;
       this.addShake(0.55);
       // Silence beat after boss defeat before final dialogue!
@@ -3503,18 +3511,109 @@ export class GameEngine {
     this.pushHudSnapshot();
   }
 
-  private tryInfernalJudgment(): void {
+  public trySoulResonance(): boolean {
     const p = this.player;
-    if (this.mode !== 'playing' || p.dead || this.infernalState.active) return;
-    if (this.activeWeaponId !== 'lucifer_staff') return;
-    if (this.infernalSouls < INFERNAL_SOUL_COST) {
-      this.showToast(
-        this.settings.language === 'ar'
-          ? `تحتاج إلى ${INFERNAL_SOUL_COST} أرواح (${this.infernalSouls}/${INFERNAL_SOUL_COST})`
-          : `Requires ${INFERNAL_SOUL_COST} Souls (${this.infernalSouls}/${INFERNAL_SOUL_COST})`
-      );
-      return;
+    if (this.mode !== 'playing') return false;
+    const isAr = this.settings.language === 'ar';
+    const res = tryActivateSoulResonance({
+      soul: p.soul,
+      maxSoul: p.maxSoul,
+      soulsCollected: this.soulsCollected,
+      activeWeaponId: this.activeWeaponId,
+      dead: p.dead,
+      soulResonanceActive: this.soulResonanceActive,
+      soulResonanceCooldown: this.soulResonanceCooldown,
+      infernalCastActive: this.infernalState.active,
+    });
+    if (!res.activated) {
+      const pct = getSoulPercent(p.soul, p.maxSoul);
+      if (res.reason === 'wrong_weapon') {
+        this.showToast(
+          isAr
+            ? 'رنين الروح غير متاح أثناء تجهيز عصا لوسيفر'
+            : "Soul Resonance unavailable with Lucifer's Staff"
+        );
+      } else if (res.reason === 'insufficient_energy') {
+        this.showToast(
+          isAr
+            ? `تحتاج إلى 100% طاقة روح (${pct}%) · اجمع الكرات الحمراء`
+            : `Requires 100% Soul Energy (${pct}%) · Collect red orbs`
+        );
+      } else if (res.reason === 'already_active') {
+        this.showToast(isAr ? 'رنين الروح مفعّل بالفعل' : 'Soul Resonance already active');
+      }
+      return false;
     }
+
+    p.soul = res.nextSoul;
+    this.soulResonanceActive = true;
+    this.soulResonanceTimer = this.soulResonanceDuration;
+    this.chromaticAberrationTimer = Math.max(this.chromaticAberrationTimer, 0.34);
+    this.chromaticOriginX = p.x + p.w / 2;
+    this.chromaticOriginY = p.y + p.h / 2;
+    this.camZoom = Math.max(this.camZoom, 1.045);
+    this.addShake(0.35);
+    this.audio.playSoulResonanceIgnite();
+    this.spawnShockwave(p.x + p.w / 2, p.y + p.h / 2, 128, '#e63946', 0.42, 4);
+    this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 24, '#c77dff', 210, -90, 3.4, 0.6);
+    this.floatingTexts.push({
+      x: p.x + p.w / 2,
+      y: p.y - 24,
+      vy: -42,
+      text: isAr ? 'رنين الروح!' : 'SOUL RESONANCE!',
+      color: '#ff96a6',
+      life: 1.05,
+      maxLife: 1.05,
+      big: true,
+    });
+    this.pushHudSnapshot();
+    return true;
+  }
+
+  public tryInfernalJudgment(): boolean {
+    const p = this.player;
+    if (this.mode !== 'playing') return false;
+    const isAr = this.settings.language === 'ar';
+    const res = tryActivateInfernalJudgment({
+      soul: p.soul,
+      maxSoul: p.maxSoul,
+      soulsCollected: this.soulsCollected,
+      activeWeaponId: this.activeWeaponId,
+      dead: p.dead,
+      soulResonanceActive: this.soulResonanceActive,
+      soulResonanceCooldown: this.soulResonanceCooldown,
+      infernalCastActive: this.infernalState.active,
+    });
+    if (!res.activated) {
+      const pct = getSoulPercent(p.soul, p.maxSoul);
+      if (res.reason === 'wrong_weapon') {
+        this.showToast(
+          isAr
+            ? 'جهّز عصا لوسيفر لاستخدام ضربة النجمة الخماسية'
+            : "Equip Lucifer's Staff for Pentagram Strike"
+        );
+      } else if (res.reason === 'insufficient_both') {
+        this.showToast(
+          isAr
+            ? `تحتاج 100% طاقة (${pct}%) و ${INFERNAL_SOUL_COST} روح (${this.soulsCollected}/${INFERNAL_SOUL_COST})`
+            : `Need 100% Energy (${pct}%) & ${INFERNAL_SOUL_COST} Souls (${this.soulsCollected}/${INFERNAL_SOUL_COST})`
+        );
+      } else if (res.reason === 'insufficient_energy') {
+        this.showToast(
+          isAr
+            ? `تحتاج إلى 100% طاقة روح (${pct}%) · اجمع الكرات الحمراء`
+            : `Requires 100% Soul Energy (${pct}%) · Collect red orbs`
+        );
+      } else if (res.reason === 'insufficient_souls') {
+        this.showToast(
+          isAr
+            ? `تحتاج إلى ${INFERNAL_SOUL_COST} روح (${this.soulsCollected}/${INFERNAL_SOUL_COST})`
+            : `Requires ${INFERNAL_SOUL_COST} Souls (${this.soulsCollected}/${INFERNAL_SOUL_COST})`
+        );
+      }
+      return false;
+    }
+
     const target = findInfernalTarget(
       this.enemies.map((e) => ({ ...e, dead: e.state === 'dead' })),
       this.boss,
@@ -3522,8 +3621,9 @@ export class GameEngine {
       p.y + p.h,
       p.facing
     );
-    // Reset dedicated soul charge to 0 — exactly one cast per full accumulation!
-    this.infernalSouls = 0;
+    // Atomic single-source-of-truth deduction: 70% Soul Meter + exactly 15 collected souls
+    p.soul = res.nextSoul;
+    this.soulsCollected = res.nextSoulsCollected;
     p.vx = 0;
     p.invulnTimer = Math.max(p.invulnTimer, 0.85);
     this.infernalState = {
@@ -3543,8 +3643,9 @@ export class GameEngine {
     this.camZoom = Math.max(this.camZoom, 1.055);
     this.addShake(0.28);
     this.audio.playInfernalCharge();
-    this.showToast(this.settings.language === 'ar' ? 'الحكم الجحيمي!' : 'INFERNAL JUDGMENT!');
+    this.showToast(isAr ? 'ضربة النجمة الخماسية!' : 'PENTAGRAM STRIKE!');
     this.pushHudSnapshot();
+    return true;
   }
 
   private fireInfernalImpact(): void {
@@ -3577,7 +3678,7 @@ export class GameEngine {
           e.deadTimer = 0;
           this.enemiesDefeated++;
           this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
-          this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
+          this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind), getSoulEnergyDropCount(e.kind));
         } else {
           e.state = 'hurt';
           e.stateTimer = 0.65;
@@ -3616,7 +3717,7 @@ export class GameEngine {
             e.deadTimer = 0;
             this.enemiesDefeated++;
             this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
-            this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
+            this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind), getSoulEnergyDropCount(e.kind));
           }
         }
       }
@@ -3649,8 +3750,6 @@ export class GameEngine {
       this.addShake(0.55);
       this.triggerRumble(0.7, 0.45, 165);
       p.invulnTimer = Math.max(p.invulnTimer, 0.55);
-      p.soul = Math.min(p.maxSoul, p.soul + 24);
-      this.infernalSouls = Math.min(INFERNAL_SOUL_COST, this.infernalSouls + 2);
       this.audio.playParryDeflect();
       this.spawnShockwave(p.x + p.w / 2, p.y + p.h / 2, 138, '#ffe79e', 0.36, 4.5);
       this.spawnParticles(p.x + p.w / 2 + p.facing * 14, p.y + p.h * 0.42, 22, '#fff0c4', 280, -80, 3.2, 0.46);
@@ -3685,7 +3784,6 @@ export class GameEngine {
     // Perfect Dodge ("Phantom Slip") reward when dashing directly through an incoming strike!
     if (!ignoreInvuln && p.dashTimer > 0 && this.perfectDodgeCooldown <= 0) {
       this.perfectDodgeCooldown = 0.65;
-      p.soul = Math.min(p.maxSoul, p.soul + 18);
       this.resonanceBuffTimer = Math.max(this.resonanceBuffTimer, 4.0);
       this.audio.playPerfectDodge();
       this.hitstopTimer = 0.04;
@@ -4575,8 +4673,8 @@ export class GameEngine {
     }
   }
 
-  private spawnSoulOrbs(x: number, y: number, count: number): void {
-    for (let i = 0; i < count; i++) {
+  private spawnSoulOrbs(x: number, y: number, healthCount: number, energyCount = 0): void {
+    for (let i = 0; i < healthCount; i++) {
       const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
       const spd = 95 + Math.random() * 140;
       this.soulOrbs.push({
@@ -4584,9 +4682,24 @@ export class GameEngine {
         y,
         vx: Math.cos(ang) * spd + (Math.random() - 0.5) * 90,
         vy: Math.sin(ang) * spd - 65,
-        r: count >= 8 ? 5.2 : 4.2,
+        r: healthCount >= 8 ? 5.2 : 4.2,
         life: 16,
         age: 0,
+        kind: 'health',
+      });
+    }
+    for (let i = 0; i < energyCount; i++) {
+      const ang = -Math.PI * 0.18 - Math.random() * Math.PI * 0.64;
+      const spd = 115 + Math.random() * 155;
+      this.soulOrbs.push({
+        x,
+        y: y - 4,
+        vx: Math.cos(ang) * spd + (Math.random() - 0.5) * 110,
+        vy: Math.sin(ang) * spd - 85,
+        r: energyCount >= 5 ? 5.8 : 4.9,
+        life: 18,
+        age: 0,
+        kind: 'energy',
       });
     }
   }
@@ -4599,6 +4712,7 @@ export class GameEngine {
     const p = this.player;
     const px = p.x + p.w / 2;
     const py = p.y + p.h * 0.45;
+    let collectedAny = false;
     for (let i = this.soulOrbs.length - 1; i >= 0; i--) {
       const orb = this.soulOrbs[i];
       orb.age += dt;
@@ -4629,26 +4743,77 @@ export class GameEngine {
       orb.y += orb.vy * dt;
 
       if (orb.age > 0.18 && dist < SOUL_REWARD_CONFIG.collectRadius) {
-        const prevBonus = computeLanternBonusDamage(this.soulsCollected);
-        this.soulsCollected += 1;
-        const prevInf = this.infernalSouls;
-        this.infernalSouls = Math.min(INFERNAL_SOUL_COST, this.infernalSouls + 1);
-        if (prevInf < INFERNAL_SOUL_COST && this.infernalSouls === INFERNAL_SOUL_COST && this.unlockedWeapons.includes('lucifer_staff')) {
-          this.showToast(this.settings.language === 'ar' ? 'الحكم الجحيمي جاهز! اضغط [G]' : 'Infernal Judgment Ready! [G]');
-        }
-        const newBonus = computeLanternBonusDamage(this.soulsCollected);
-        p.hp = Math.min(p.maxHp, p.hp + SOUL_REWARD_CONFIG.healPerOrb);
-        p.soul = Math.min(p.maxSoul, p.soul + SOUL_REWARD_CONFIG.soulPerOrb);
-        this.audio.playSoulPickup(this.soulPickupCombo);
-        this.soulPickupCombo++;
-        this.soulComboTimer = 1.6;
-        this.spawnParticles(orb.x, orb.y, 7, '#cceaff', 110, -40, 2.5, 0.32);
-        if (newBonus > prevBonus) {
-          this.showToast(`${UI_STRINGS[this.settings.language].lanternTierToast} (+${newBonus})`);
-          this.audio.playCheckpoint();
+        collectedAny = true;
+        if (orb.kind === 'energy') {
+          // RED Soul Energy orb: strictly recharges the shared Soul Meter (never touches HP or soulsCollected)
+          const prevPct = getSoulPercent(p.soul, p.maxSoul);
+          p.soul = gainSoulEnergy(p.soul, p.maxSoul, SOUL_ENERGY_PER_ORB);
+          const nextPct = getSoulPercent(p.soul, p.maxSoul);
+          this.audio.playSoulPickup(Math.min(6, this.soulPickupCombo + 2));
+          this.spawnParticles(orb.x, orb.y, 9, '#ff4252', 135, -55, 2.8, 0.36);
+          if (nextPct > prevPct) {
+            this.floatingTexts.push({
+              x: orb.x,
+              y: orb.y - 10,
+              vy: -38,
+              text: `+${nextPct - prevPct}%`,
+              color: '#ff6e7a',
+              life: 0.62,
+              maxLife: 0.62,
+            });
+          }
+          if (prevPct < 100 && nextPct >= 100) {
+            const isAr = this.settings.language === 'ar';
+            if (this.activeWeaponId === 'lucifer_staff') {
+              const readyAll = this.soulsCollected >= INFERNAL_SOUL_COST;
+              this.showToast(
+                readyAll
+                  ? isAr
+                    ? 'النجمة الخماسية جاهزة! اضغط [G]'
+                    : 'Pentagram Strike Ready! [G]'
+                  : isAr
+                  ? `طاقة الروح 100% · تحتاج ${INFERNAL_SOUL_COST} روح (${this.soulsCollected}/${INFERNAL_SOUL_COST})`
+                  : `Soul Energy 100% · Need ${INFERNAL_SOUL_COST} Souls (${this.soulsCollected}/${INFERNAL_SOUL_COST})`
+              );
+            } else {
+              this.showToast(
+                isAr ? 'رنين الروح جاهز! اضغط [R]' : 'Soul Resonance Ready! [R]'
+              );
+            }
+            this.audio.playCheckpoint();
+          }
+        } else {
+          // CYAN/BLUE health-restoring soul orb: strictly restores HP & increments collected soul inventory
+          const prevBonus = computeLanternBonusDamage(this.soulsCollected);
+          const prevSouls = this.soulsCollected;
+          this.soulsCollected += 1;
+          const newBonus = computeLanternBonusDamage(this.soulsCollected);
+          p.hp = Math.min(p.maxHp, p.hp + SOUL_REWARD_CONFIG.healPerOrb);
+          this.audio.playSoulPickup(this.soulPickupCombo);
+          this.soulPickupCombo++;
+          this.soulComboTimer = 1.6;
+          this.spawnParticles(orb.x, orb.y, 7, '#cceaff', 110, -40, 2.5, 0.32);
+          if (newBonus > prevBonus) {
+            this.showToast(`${UI_STRINGS[this.settings.language].lanternTierToast} (+${newBonus})`);
+            this.audio.playCheckpoint();
+          } else if (
+            prevSouls < INFERNAL_SOUL_COST &&
+            this.soulsCollected >= INFERNAL_SOUL_COST &&
+            this.unlockedWeapons.includes('lucifer_staff') &&
+            getSoulPercent(p.soul, p.maxSoul) >= 100
+          ) {
+            this.showToast(
+              this.settings.language === 'ar'
+                ? 'النجمة الخماسية جاهزة! اضغط [G]'
+                : 'Pentagram Strike Ready! [G]'
+            );
+          }
         }
         this.soulOrbs.splice(i, 1);
       }
+    }
+    if (collectedAny) {
+      this.pushHudSnapshot();
     }
   }
 
@@ -4663,7 +4828,6 @@ export class GameEngine {
         this.checkpointX = cp.x - 12;
         this.checkpointY = cp.y - p.h;
         p.hp = p.maxHp;
-        p.soul = p.maxSoul;
         this.interactAnimName = 'kindleBrazier';
         this.interactAnimTimer = 0.44;
         this.audio.playCheckpoint();
@@ -4681,13 +4845,12 @@ export class GameEngine {
       }
     }
 
-    // Memories (each memory also grants +3 Max Soul & heals!)
+    // Memories (each memory raises Max Soul capacity & heals HP — Soul Meter itself only fills via red orbs!)
     for (const mem of this.area.memories) {
       if (this.collectedMemories.has(mem.id)) continue;
       if (Math.hypot(p.x + p.w / 2 - mem.x, p.y + p.h / 2 - mem.y) < 42) {
         this.collectedMemories.add(mem.id);
         p.maxSoul = Math.min(160, p.maxSoul + 3);
-        p.soul = p.maxSoul;
         p.hp = Math.min(p.maxHp, p.hp + 25);
         this.interactAnimName = 'reachMemory';
         this.interactAnimTimer = 0.42;
@@ -4973,14 +5136,34 @@ export class GameEngine {
           : null,
       resonanceBuffActive: this.resonanceBuffTimer > 0 || this.activatedShrines.size >= 7,
       parryActive: this.parryTimer > 0,
-      soulResonanceActive: this.soulResonanceActive,
-      soulResonanceRatio: this.soulResonanceActive
-        ? Math.max(0, Math.min(1, this.soulResonanceTimer / this.soulResonanceDuration))
-        : 0,
-      infernalSouls: this.infernalSouls,
-      infernalSoulCost: INFERNAL_SOUL_COST,
-      infernalReady: this.infernalSouls >= INFERNAL_SOUL_COST,
-      infernalCastActive: this.infernalState.active,
+      ...(() => {
+        const abilityHud = getSoulAbilityHudState({
+          soul: this.player.soul,
+          maxSoul: this.player.maxSoul,
+          soulsCollected: this.soulsCollected,
+          activeWeaponId: this.activeWeaponId,
+          dead: this.player.dead,
+          soulResonanceActive: this.soulResonanceActive,
+          soulResonanceCooldown: this.soulResonanceCooldown,
+          infernalCastActive: this.infernalState.active,
+        });
+        return {
+          soulPct: abilityHud.soulPct,
+          soulResonanceActive: this.soulResonanceActive,
+          soulResonanceRatio: this.soulResonanceActive
+            ? Math.max(0, Math.min(1, this.soulResonanceTimer / this.soulResonanceDuration))
+            : 0,
+          resonanceAvailable: abilityHud.resonanceAvailable,
+          resonanceLockedByWeapon: abilityHud.resonanceLockedByWeapon,
+          infernalSouls: this.soulsCollected,
+          infernalSoulCost: abilityHud.infernalSoulCost,
+          infernalEnergyCostPct: abilityHud.infernalEnergyCostPct,
+          infernalEnergyReady: abilityHud.infernalEnergyReady,
+          infernalSoulsReady: abilityHud.infernalSoulsReady,
+          infernalReady: abilityHud.infernalAvailable,
+          infernalCastActive: this.infernalState.active,
+        };
+      })(),
       activatedShrines: Array.from(this.activatedShrines),
       discoveredDigits: loadNfSave().discoveredDigits,
       stageMap:
@@ -5830,9 +6013,9 @@ export class GameEngine {
     // Lucifer's Staff — Infernal Judgment occult pentagram & pillar sequence!
     drawInfernalJudgment(ctx, this.infernalState, this.time);
 
-    // Floating magnetic Soul Orbs (enemy kill rewards)
+    // Floating magnetic Soul Orbs: cyan = health/collected souls, RED = Soul Energy meter
     for (const orb of this.soulOrbs) {
-      drawSoulOrb(ctx, orb.x, orb.y, orb.vx, orb.vy, orb.r, this.time);
+      drawSoulOrb(ctx, orb.x, orb.y, orb.vx, orb.vy, orb.r, this.time, orb.kind);
     }
 
     // Pooled particles

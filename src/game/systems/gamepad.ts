@@ -19,6 +19,8 @@ export interface GamepadFrameInput {
   switchWeaponPressed: boolean;
   prevWeaponPressed: boolean;
   nextWeaponPressed: boolean;
+  resonancePressed: boolean;
+  infernalPressed: boolean;
   upPressed: boolean;
   downPressed: boolean;
 }
@@ -41,6 +43,8 @@ const EMPTY_FRAME: GamepadFrameInput = {
   switchWeaponPressed: false,
   prevWeaponPressed: false,
   nextWeaponPressed: false,
+  resonancePressed: false,
+  infernalPressed: false,
   upPressed: false,
   downPressed: false,
 };
@@ -49,16 +53,23 @@ const EMPTY_FRAME: GamepadFrameInput = {
  * Decoupled multi-pad Gamepad poller shared across Part I, Part II (The Way Back),
  * Memory Museum, and Season 2 (NO FORGIVENESS). Reads ANY active connected pad
  * (not just pads[0]) and handles standard analog deadzone + D-pad cleanly.
+ *
+ * Conflict-free shoulder chord handling (R1 / switchWeapon button):
+ * - Hold R1 + press X / Square (attack button)   => resonancePressed (suppresses attack & switchWeapon)
+ * - Hold R1 + press Y / Triangle (heavy button)  => infernalPressed (suppresses heavy & switchWeapon)
+ * - Tap & release R1 without a chord             => switchWeaponPressed
  */
 export class SharedGamepadPoller {
   private prevButtons = new Map<number, boolean>();
   private prevUp = false;
   private prevDown = false;
+  private r1ChordUsed = false;
 
   public reset(): void {
     this.prevButtons.clear();
     this.prevUp = false;
     this.prevDown = false;
+    this.r1ChordUsed = false;
   }
 
   public poll(bindings: GamepadBindings = DEFAULT_GAMEPAD_BINDINGS): GamepadFrameInput {
@@ -98,6 +109,7 @@ export class SharedGamepadPoller {
 
     const btn = (idx: number) => Boolean(pad!.buttons[idx]?.pressed);
     const fresh = (idx: number) => btn(idx) && !this.prevButtons.get(idx);
+    const released = (idx: number) => !btn(idx) && Boolean(this.prevButtons.get(idx));
 
     const jumpIdx = bindings.jump ?? 0;
     const interactIdx = bindings.interact ?? 1;
@@ -109,6 +121,20 @@ export class SharedGamepadPoller {
     const nextWIdx = bindings.nextWeapon ?? 7;
     const pauseIdx = bindings.pause ?? 9;
 
+    const r1Held = btn(switchIdx);
+    const resonancePressed = r1Held && fresh(attackIdx);
+    const infernalPressed = !resonancePressed && r1Held && fresh(heavyIdx);
+    if (fresh(switchIdx)) {
+      this.r1ChordUsed = false;
+    }
+    if (resonancePressed || infernalPressed) {
+      this.r1ChordUsed = true;
+    }
+    const switchWeaponPressed = released(switchIdx) && !this.r1ChordUsed;
+    if (released(switchIdx)) {
+      this.r1ChordUsed = false;
+    }
+
     const out: GamepadFrameInput = {
       connected: true,
       isPlayStation,
@@ -116,17 +142,19 @@ export class SharedGamepadPoller {
       upHeld,
       downHeld,
       jumpHeld: btn(jumpIdx),
-      dashHeld: btn(switchIdx) || btn(prevWIdx) || btn(nextWIdx) || btn(10),
+      dashHeld: r1Held || btn(prevWIdx) || btn(nextWIdx) || btn(10),
       jumpPressed: fresh(jumpIdx),
       interactPressed: fresh(interactIdx),
-      attackPressed: fresh(attackIdx),
-      heavyPressed: fresh(heavyIdx),
+      attackPressed: fresh(attackIdx) && !r1Held,
+      heavyPressed: fresh(heavyIdx) && !r1Held,
       dashPressed: fresh(nextWIdx) || fresh(prevWIdx),
       pausePressed: fresh(pauseIdx) || fresh(8),
       bagPressed: fresh(bagIdx),
-      switchWeaponPressed: fresh(switchIdx),
+      switchWeaponPressed,
       prevWeaponPressed: fresh(prevWIdx),
       nextWeaponPressed: fresh(nextWIdx),
+      resonancePressed,
+      infernalPressed,
       upPressed: upHeld && !this.prevUp,
       downPressed: downHeld && !this.prevDown,
     };

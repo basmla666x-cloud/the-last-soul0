@@ -2713,36 +2713,62 @@ export function drawSoulOrb(
   vx: number,
   vy: number,
   r: number,
-  time: number
+  time: number,
+  kind: 'health' | 'energy' = 'health'
 ): void {
   ctx.save();
-  const pulse = 1 + Math.sin(time * 9 + x * 0.1) * 0.14;
+  const isEnergy = kind === 'energy';
+  const pulse = 1 + Math.sin(time * (isEnergy ? 11.5 : 9) + x * 0.1) * (isEnergy ? 0.18 : 0.14);
   // Trailing wisp tail opposite velocity
   const speed = Math.hypot(vx, vy);
   if (speed > 20) {
     const nx = -vx / speed;
     const ny = -vy / speed;
-    ctx.strokeStyle = 'rgba(164, 218, 255, 0.45)';
-    ctx.lineWidth = r * 0.9;
+    ctx.strokeStyle = isEnergy ? 'rgba(255, 58, 72, 0.62)' : 'rgba(164, 218, 255, 0.45)';
+    ctx.lineWidth = r * (isEnergy ? 1.05 : 0.9);
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + nx * Math.min(18, speed * 0.06), y + ny * Math.min(18, speed * 0.06));
+    ctx.lineTo(x + nx * Math.min(20, speed * 0.065), y + ny * Math.min(18, speed * 0.06));
     ctx.stroke();
   }
-  const glow = ctx.createRadialGradient(x, y, 0.5, x, y, r * 3.1 * pulse);
-  glow.addColorStop(0, 'rgba(235, 248, 255, 0.92)');
-  glow.addColorStop(0.35, 'rgba(144, 206, 250, 0.52)');
-  glow.addColorStop(1, 'rgba(108, 178, 236, 0)');
+  const glow = ctx.createRadialGradient(x, y, 0.5, x, y, r * (isEnergy ? 3.5 : 3.1) * pulse);
+  if (isEnergy) {
+    glow.addColorStop(0, 'rgba(255, 232, 232, 0.96)');
+    glow.addColorStop(0.32, 'rgba(255, 42, 60, 0.8)');
+    glow.addColorStop(0.68, 'rgba(182, 14, 34, 0.38)');
+    glow.addColorStop(1, 'rgba(120, 0, 18, 0)');
+  } else {
+    glow.addColorStop(0, 'rgba(235, 248, 255, 0.92)');
+    glow.addColorStop(0.35, 'rgba(144, 206, 250, 0.52)');
+    glow.addColorStop(1, 'rgba(108, 178, 236, 0)');
+  }
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(x, y, r * 3.1 * pulse, 0, Math.PI * 2);
+  ctx.arc(x, y, r * (isEnergy ? 3.5 : 3.1) * pulse, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#f5fbff';
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.72, 0, Math.PI * 2);
-  ctx.fill();
+  if (isEnergy) {
+    // Crisp diamond energy core so colorblind players can also distinguish energy vs health orbs
+    const s = r * 0.95;
+    ctx.fillStyle = '#ff2940';
+    ctx.beginPath();
+    ctx.moveTo(x, y - s * 1.25);
+    ctx.lineTo(x + s, y);
+    ctx.lineTo(x, y + s * 1.25);
+    ctx.lineTo(x - s, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffeef0';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#f5fbff';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 

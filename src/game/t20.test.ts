@@ -57,7 +57,7 @@ test('T20: Lucifer Staff is registered, balanced, bilingual, and placed on solid
 });
 
 test('T20: Infernal Judgment targeter prioritizes active boss, then nearest living enemy in front', () => {
-  assert.equal(INFERNAL_SOUL_COST, 10);
+  assert.equal(INFERNAL_SOUL_COST, 15);
   assert.ok(INFERNAL_DAMAGE >= 120);
   assert.ok(INFERNAL_IMPACT_TIME > 0.8 && INFERNAL_IMPACT_TIME < INFERNAL_DURATION);
   assert.ok(INFERNAL_AOE_RADIUS >= 100);

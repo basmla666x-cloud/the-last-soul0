@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Flame, Hand, Heart, Sword, ArrowUp, Sparkles } from 'lucide-react';
+import { Flame, Hand, Heart, Sword, ArrowUp, Sparkles, Star, Zap } from 'lucide-react';
 import { UI_STRINGS } from '../game/localization';
 import { mergeTouchLayout } from '../game/touchLayout';
 import type { HudSnapshot, Language, TouchControlId, TouchLayout } from '../game/types';
@@ -10,7 +10,7 @@ interface MobileControlsProps {
   setting: 'auto' | 'on' | 'off';
   layout?: TouchLayout;
   onMove: (dir: -1 | 0 | 1, downHeld: boolean, upHeld?: boolean) => void;
-  onAction: (action: 'jump' | 'attack' | 'heavy' | 'interact' | 'mend') => void;
+  onAction: (action: 'jump' | 'attack' | 'heavy' | 'interact' | 'mend' | 'resonance' | 'infernal') => void;
   onReleaseJump: () => void;
 }
 
@@ -277,6 +277,80 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           </span>
         </button>
       )}
+
+      {/* Dedicated Mobile Soul Resonance Button (hidden when Lucifer's Staff is equipped) */}
+      {hud.mode === 'playing' &&
+        hud.areaId !== 'prologue' &&
+        hud.activeWeaponId !== 'lucifer_staff' && (() => {
+          const pct = hud.soulPct ?? Math.round(Math.max(0, Math.min(100, (hud.soul / Math.max(1, hud.maxSoul)) * 100)));
+          const ready = Boolean(hud.resonanceAvailable);
+          return (
+            <button
+              type="button"
+              data-testid="mobile-resonance-btn"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                hapticTap(ready ? 20 : 6);
+                onAction('resonance');
+              }}
+              aria-label={lang === 'ar' ? 'رنين الروح' : 'Soul Resonance'}
+              aria-disabled={!ready}
+              className="fixed pointer-events-auto touch-none w-12 h-12 rounded-full border flex flex-col items-center justify-center transition-all active:scale-95"
+              style={{
+                ...slotTransform('resonance'),
+                backgroundColor: ready ? 'rgba(155, 22, 54, 0.56)' : 'rgba(20, 12, 18, 0.34)',
+                borderColor: ready ? 'rgba(255, 206, 118, 0.92)' : 'rgba(255, 82, 102, 0.34)',
+                boxShadow: ready ? '0 0 16px rgba(255, 58, 72, 0.65)' : undefined,
+                opacity: ready ? resolvedLayout.resonance.opacity : Math.max(0.35, resolvedLayout.resonance.opacity * 0.62),
+              }}
+            >
+              <Zap className={`w-4 h-4 ${ready ? 'text-[#ffe599]' : 'text-[#ff8594]'}`} />
+              <span className="text-[8px] font-mono leading-none mt-0.5 text-[#f7e8e8] tabular-nums">
+                {hud.soulResonanceActive ? (lang === 'ar' ? 'نشط' : 'ON') : `${pct}%`}
+              </span>
+            </button>
+          );
+        })()}
+
+      {/* Dedicated Mobile Lucifer's Staff Pentagram Strike Button (shown ONLY while Staff equipped) */}
+      {hud.mode === 'playing' &&
+        hud.areaId !== 'prologue' &&
+        hud.activeWeaponId === 'lucifer_staff' && (() => {
+          const soulCost = hud.infernalSoulCost ?? 15;
+          const pct = hud.soulPct ?? Math.round(Math.max(0, Math.min(100, (hud.soul / Math.max(1, hud.maxSoul)) * 100)));
+          const ready = Boolean(hud.infernalReady);
+          return (
+            <button
+              type="button"
+              data-testid="mobile-infernal-btn"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                hapticTap(ready ? 24 : 6);
+                onAction('infernal');
+              }}
+              aria-label={lang === 'ar' ? 'ضربة النجمة الخماسية' : 'Pentagram Strike'}
+              aria-disabled={!ready}
+              className="fixed pointer-events-auto touch-none w-14 h-14 rounded-full border flex flex-col items-center justify-center transition-all active:scale-95"
+              style={{
+                ...slotTransform('infernal'),
+                backgroundColor: ready ? 'rgba(178, 32, 38, 0.68)' : 'rgba(20, 10, 16, 0.36)',
+                borderColor: ready ? 'rgba(255, 214, 128, 0.96)' : 'rgba(235, 92, 92, 0.38)',
+                boxShadow: ready ? '0 0 18px rgba(255, 118, 42, 0.72)' : undefined,
+                opacity: ready ? resolvedLayout.infernal.opacity : Math.max(0.35, resolvedLayout.infernal.opacity * 0.65),
+              }}
+            >
+              <Star className={`w-3.5 h-3.5 ${ready ? 'text-[#ffe699]' : 'text-[#e0949c]'}`} />
+              <span dir="ltr" className="text-[8.5px] font-mono leading-[1.05] mt-0.5 text-[#ffe9d6] tabular-nums">
+                {pct}%
+              </span>
+              <span dir="ltr" className="text-[7.5px] font-mono leading-none text-[#f4d7d4]/90 tabular-nums">
+                {hud.soulsCollected}/{soulCost}
+              </span>
+            </button>
+          );
+        })()}
 
       {hud.mode === 'playing' && hud.areaId !== 'prologue' && (
         <button

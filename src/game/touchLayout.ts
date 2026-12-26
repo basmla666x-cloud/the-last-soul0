@@ -7,6 +7,8 @@ export const TOUCH_CONTROL_IDS: TouchControlId[] = [
   'heavy',
   'interact',
   'mend',
+  'resonance',
+  'infernal',
 ];
 
 export const DEFAULT_TOUCH_LAYOUT: TouchLayout = {
@@ -16,6 +18,8 @@ export const DEFAULT_TOUCH_LAYOUT: TouchLayout = {
   heavy: { x: 70, y: 85, scale: 1, opacity: 0.85 },
   interact: { x: 86, y: 60, scale: 1, opacity: 0.92 },
   mend: { x: 72, y: 60, scale: 1, opacity: 0.92 },
+  resonance: { x: 61, y: 76, scale: 1, opacity: 0.92 },
+  infernal: { x: 61, y: 76, scale: 1, opacity: 0.92 },
 };
 
 export const TOUCH_LAYOUT_LIMITS = {
@@ -37,6 +41,8 @@ export function cloneDefaultTouchLayout(): TouchLayout {
     heavy: { ...DEFAULT_TOUCH_LAYOUT.heavy },
     interact: { ...DEFAULT_TOUCH_LAYOUT.interact },
     mend: { ...DEFAULT_TOUCH_LAYOUT.mend },
+    resonance: { ...DEFAULT_TOUCH_LAYOUT.resonance },
+    infernal: { ...DEFAULT_TOUCH_LAYOUT.infernal },
   };
 }
 

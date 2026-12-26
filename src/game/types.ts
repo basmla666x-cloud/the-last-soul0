@@ -128,7 +128,7 @@ export interface GamepadBindings {
   pause: number;
 }
 
-export type TouchControlId = 'joystick' | 'jump' | 'attack' | 'heavy' | 'interact' | 'mend';
+export type TouchControlId = 'joystick' | 'jump' | 'attack' | 'heavy' | 'interact' | 'mend' | 'resonance' | 'infernal';
 
 export interface TouchControlSlot {
   x: number; // viewport % (0..100)
@@ -574,10 +574,16 @@ export interface HudSnapshot {
   comboRank?: 'steady' | 'fierce' | 'unbroken' | 'transcendent' | null;
   resonanceBuffActive?: boolean;
   parryActive?: boolean;
+  soulPct?: number;
   soulResonanceActive?: boolean;
   soulResonanceRatio?: number;
+  resonanceAvailable?: boolean;
+  resonanceLockedByWeapon?: boolean;
   infernalSouls?: number;
   infernalSoulCost?: number;
+  infernalEnergyCostPct?: number;
+  infernalEnergyReady?: boolean;
+  infernalSoulsReady?: boolean;
   infernalReady?: boolean;
   infernalCastActive?: boolean;
   activatedShrines?: string[];

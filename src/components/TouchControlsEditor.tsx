@@ -46,6 +46,10 @@ export const TouchControlsEditor: React.FC<TouchControlsEditorProps> = ({
         return ui.touchBtnInteract;
       case 'mend':
         return ui.touchBtnMend;
+      case 'resonance':
+        return isRtl ? 'رنين الروح' : 'Soul Resonance';
+      case 'infernal':
+        return isRtl ? 'النجمة الخماسية' : 'Pentagram Strike';
     }
   };
 

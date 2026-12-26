@@ -1,6 +1,9 @@
+import { INFERNAL_SOUL_COST } from './soulEnergy';
+export { INFERNAL_SOUL_COST };
+
 /**
- * Lucifer's Staff — Legendary Special Ability: Infernal Judgment
- * Dedicated soul-energy charge (10 souls = 1 cast, resets to 0 on cast).
+ * Lucifer's Staff — Legendary Special Ability: Pentagram Strike (Infernal Judgment)
+ * Uses the shared Soul Meter (requires 100%, consumes 70%) + exactly 15 collected souls.
  * Sequence:
  *   0.00..0.38s — Hero raises Lucifer's Staff toward the sky; dark aura gathers.
  *   0.38..1.18s — Giant rotating occult pentagram with glowing runes expands beneath
@@ -9,7 +12,6 @@
  *   1.42..1.90s — Shockwave embers, scorched rune ring fade, recovery.
  */
 
-export const INFERNAL_SOUL_COST = 10;
 export const INFERNAL_DURATION = 1.92;
 export const INFERNAL_IMPACT_TIME = 1.18;
 export const INFERNAL_DAMAGE = 135;

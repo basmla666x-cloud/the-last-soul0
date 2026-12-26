@@ -582,7 +582,7 @@ export const NoForgivenessView: React.FC<{
             engineRef.current?.setVirtualMove('right', dir === 1);
           }}
           onAction={(action) => {
-            if (action === 'mend') return;
+            if (action === 'mend' || action === 'resonance' || action === 'infernal') return;
             engineRef.current?.triggerVirtualAction(action);
           }}
           onReleaseJump={() => engineRef.current?.releaseVirtualJump()}

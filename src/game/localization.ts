@@ -275,7 +275,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     interact: 'Interact',
     soulPulse: 'Soul Pulse',
     pauseKey: 'Pause',
-    controlHint: 'A/D Move · Space Jump · J Attack · K Heavy · C Parry · G Infernal · 1-5 Weapon · I Bag · E Interact · F Mend',
+    controlHint: 'A/D Move · Space Jump · J Attack · K Heavy · C Parry · R Resonance · G Pentagram · 1-5 Weapon · I Bag · E Interact · F Mend',
     objectiveFindSoul: 'Find who you are.',
     objectiveCrossWoods: 'Cross The Forgotten Woods.',
     objectiveCrossCity: 'Walk through The Hollow City.',
@@ -507,7 +507,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     interact: 'تفاعل',
     soulPulse: 'نبضة الروح',
     pauseKey: 'إيقاف مؤقت',
-    controlHint: 'A/D حركة · Space قفز · J هجوم · K ثقيل · C صدّ · G جحيم · 1-5 سلاح · I الحقيبة · E تفاعل · F ترميم',
+    controlHint: 'A/D حركة · Space قفز · J هجوم · K ثقيل · C صدّ · R رنين · G نجمة · 1-5 سلاح · I الحقيبة · E تفاعل · F ترميم',
     objectiveFindSoul: 'اكتشف من تكون.',
     objectiveCrossWoods: 'اعبر الغابة المنسية.',
     objectiveCrossCity: 'سر داخل المدينة الجوفاء.',
@@ -863,6 +863,6 @@ export const DIALOGUES: Record<string, DialogueLine[]> = {
     { speaker: 'narrator', mood: 'gentle', en: 'LANTERN SCYTHE — Wide sweeping arc that restores +3 Vitality per hit.', ar: 'منجل الفانوس — مدى واسع يعيد +3 صحة مع كل إصابة.' },
   ],
   pickup_lucifer_staff: [
-    { speaker: 'narrator', mood: 'angry', en: "LUCIFER'S STAFF — A forbidden obsidian relic. Gather 10 souls and press [G] to unleash Infernal Judgment.", ar: 'عصا لوسيفر — صولجانٌ محرّم من السبج والجمر. اجمع 10 أرواح واضغط [G] لإطلاق «الحكم الجحيمي».' },
+    { speaker: 'narrator', mood: 'angry', en: "LUCIFER'S STAFF — A forbidden obsidian relic. Fill Soul Energy to 100% with red orbs, gather 15 souls, and press [G] for Pentagram Strike.", ar: 'عصا لوسيفر — صولجانٌ محرّم من السبج والجمر. املأ طاقة الروح إلى 100% بالكرات الحمراء واجمع 15 روحًا واضغط [G] لإطلاق ضربة النجمة الخماسية.' },
   ],
 };
