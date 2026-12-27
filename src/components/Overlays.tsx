@@ -32,6 +32,7 @@ import type {
   SaveSlotData,
 } from '../game/types';
 import { MemoriesPuzzleBoard } from './MemoriesBoard';
+import { GothicCornerOrnaments, GothicDivider, GothicTitleEmblem } from './GothicFrame';
 
 interface OverlayButtonProps {
   children: React.ReactNode;
@@ -145,7 +146,7 @@ export const TitleMenu: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 flex flex-col justify-between p-6 sm:p-10 lg:px-20 lg:py-14 pointer-events-none select-none overflow-hidden"
+      className="fixed inset-0 flex flex-col justify-between p-4 sm:p-6 lg:px-16 lg:py-7 pointer-events-none select-none overflow-hidden"
       dir={isRtl ? 'rtl' : 'ltr'}
     >
       {/* Subtle dark gothic red-rain backdrop transform once NO FORGIVENESS is unlocked */}
@@ -233,26 +234,21 @@ export const TitleMenu: React.FC<{
       {/* Monumental lockup + console-navigable menu (centered for Arabic, asymmetric left for English) */}
       <div
         data-menu-scope="true"
-        className={`relative z-10 max-w-lg pointer-events-auto flex flex-col gap-6 lg:gap-9 animate-subtle-in ${
+        className={`relative z-10 max-w-lg pointer-events-auto flex flex-col gap-2.5 sm:gap-3 lg:gap-3.5 animate-subtle-in ${
           isRtl ? 'self-center items-center text-center' : 'items-start'
         }`}
       >
         <div
-          className={`flex flex-col gap-2.5 lg:gap-3.5 ${
+          className={`flex flex-col gap-1 lg:gap-1.5 ${
             isRtl ? 'items-center text-center' : 'items-start'
           }`}
         >
-          {/* Ornamental lantern crest + twin hairline */}
-          <svg
-            viewBox="0 0 220 20"
-            className="w-[150px] lg:w-[200px] h-auto opacity-85"
-            aria-hidden="true"
-          >
-            <line x1="0" y1="10" x2="86" y2="10" stroke="#c9b99b" strokeOpacity="0.45" strokeWidth="1" />
-            <polygon points="100,10 108,3 116,10 108,17" fill="none" stroke="#e4d2ae" strokeWidth="1.2" />
-            <polygon points="108,7 111,10 108,13 105,10" fill="#e4d2ae" />
-            <line x1="130" y1="10" x2="216" y2="10" stroke="#c9b99b" strokeOpacity="0.45" strokeWidth="1" />
-          </svg>
+          {/* Hanging cathedral soul-lantern emblem */}
+          <GothicTitleEmblem
+            className={`w-16 h-16 sm:w-20 sm:h-20 lg:w-[88px] lg:h-[88px] -mb-1 ${
+              isRtl ? 'self-center' : 'self-start ms-2'
+            }`}
+          />
 
           {isRtl ? (
             /* Sculptural centered Arabic centerpiece lockup */
@@ -309,46 +305,53 @@ export const TitleMenu: React.FC<{
             </div>
           )}
 
+          <GothicDivider compact className={`pt-0.5 ${isRtl ? 'justify-center' : 'justify-start'}`} />
+
           <div
-            className={`flex items-center gap-3 w-full max-w-[380px] pt-0.5 ${
+            className={`flex items-center gap-3 w-full max-w-[380px] ${
               isRtl ? 'justify-center' : ''
             }`}
           >
-            <span className="h-[1px] w-8 bg-[#c9b99b]/60 shrink-0" aria-hidden="true" />
-            <p className="text-xs lg:text-sm text-[#c1bbb0] tracking-[0.03em] leading-relaxed">
+            <p className="text-xs lg:text-sm text-[#cec5b6] tracking-[0.04em] leading-relaxed" style={{ textShadow: '0 2px 10px rgba(0,0,0,0.9)' }}>
               {ui.subtitle}
             </p>
-            {isRtl && <span className="h-[1px] w-8 bg-[#c9b99b]/60 shrink-0" aria-hidden="true" />}
           </div>
         </div>
 
-        {/* Navigation column with lantern diamond indicator & keyboard/gamepad focus */}
-        <nav
-          className={`flex flex-col gap-1 w-full max-w-[290px] ${
-            isRtl ? 'items-center' : 'items-start'
+        {/* Carved obsidian & wrought-iron menu placard housing console-navigable items */}
+        <div
+          className={`soul-menu-placard w-full max-w-[290px] sm:max-w-[310px] px-3 py-2.5 sm:px-3.5 sm:py-3 ${
+            isRtl ? 'self-center' : ''
           }`}
-          aria-label="Main Menu"
         >
-          {menuItems.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              data-start={item.start ? 'true' : undefined}
-              data-testid={item.testId}
-              disabled={item.disabled}
-              onClick={item.onClick}
-              className={`title-menu-btn w-full min-h-[44px] px-4 py-2 text-sm lg:text-[15px] tracking-[0.12em] disabled:text-[#5d5b56] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap ${
-                item.secret ? 'text-[#d88c8c] hover:text-[#f2c8c8]' : 'text-[#cfc9be]'
-              } ${isRtl ? 'justify-center text-center' : 'text-start'}`}
-            >
-              <span
-                aria-hidden="true"
-                className={`menu-diamond w-2 h-2 shrink-0 ${item.secret ? 'bg-[#a83a3a]' : 'bg-[#e8d5ae]'}`}
-              />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
+          <GothicCornerOrnaments size="sm" opacityClass="opacity-90" />
+          <nav
+            className={`relative z-10 flex flex-col gap-0.5 w-full ${
+              isRtl ? 'items-center' : 'items-start'
+            }`}
+            aria-label="Main Menu"
+          >
+            {menuItems.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                data-start={item.start ? 'true' : undefined}
+                data-testid={item.testId}
+                disabled={item.disabled}
+                onClick={item.onClick}
+                className={`title-menu-btn w-full min-h-[34px] lg:min-h-[36px] px-3.5 py-1.5 text-[13px] lg:text-[14px] tracking-[0.12em] disabled:text-[#5e5a53] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap ${
+                  item.secret ? 'text-[#e08f8f] hover:text-[#f8cece]' : 'text-[#ddd5c5]'
+                } ${isRtl ? 'justify-center text-center' : 'text-start'}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`menu-diamond w-2 h-2 shrink-0 ${item.secret ? 'bg-[#b83d3d]' : 'bg-[#ebd6a7]'}`}
+                />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
 
         {/* Quiet unboxed latest save summary when a save exists */}
         {latestSave && (
@@ -386,21 +389,34 @@ export const ModalShell: React.FC<{
   children: React.ReactNode;
   maxWidth?: string;
   rebinding?: boolean;
-}> = ({ title, lang, children, maxWidth = 'max-w-lg', rebinding = false }) => (
+  headerIcon?: React.ReactNode;
+}> = ({ title, lang, children, maxWidth = 'max-w-lg', rebinding = false, headerIcon }) => (
   <div
-    className="fixed inset-0 z-40 flex items-center justify-center p-2.5 lg:p-4"
-    style={{ backgroundColor: 'rgba(5, 6, 9, 0.78)' }}
+    className="fixed inset-0 z-40 flex items-center justify-center p-3 lg:p-5"
+    style={{ backgroundColor: 'rgba(4, 5, 8, 0.84)' }}
     dir={lang === 'ar' ? 'rtl' : 'ltr'}
   >
     <div
       data-menu-scope="true"
       data-rebinding={rebinding ? 'true' : undefined}
-      className={`soul-frame w-full ${maxWidth} p-4 lg:p-6 max-h-[92vh] overflow-y-auto animate-subtle-in`}
+      className={`soul-frame relative w-full ${maxWidth} animate-subtle-in`}
     >
-      <h2 className="soul-frame-header font-display-auto text-base lg:text-xl tracking-[0.14em] text-[#ebe6dc] mb-3.5 lg:mb-5 pb-2 lg:pb-3">
-        {title}
-      </h2>
-      {children}
+      <GothicCornerOrnaments size="md" />
+      <div className="max-h-[90vh] overflow-y-auto p-5 sm:p-6 lg:p-7">
+        <div className="soul-frame-header flex flex-col items-center text-center gap-1.5 mb-4 lg:mb-5">
+          <div className="flex items-center justify-center gap-2.5 sm:gap-3 px-4">
+            {headerIcon}
+            <h2
+              className="font-display-auto text-base sm:text-lg lg:text-xl tracking-[0.14em] text-[#f2ebdc]"
+              style={{ textShadow: '0 2px 10px rgba(0,0,0,0.88)' }}
+            >
+              {title}
+            </h2>
+          </div>
+          <GothicDivider compact />
+        </div>
+        {children}
+      </div>
     </div>
   </div>
 );
@@ -434,9 +450,9 @@ export const SaveSlotsModal: React.FC<{
         {slots.map((data, idx) => (
           <div
             key={idx}
-            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 p-3 border border-[#d6cfc2]/16"
-            style={{ backgroundColor: '#13161d' }}
+            className="soul-slot flex flex-col sm:flex-row items-stretch sm:items-center gap-4 p-3.5"
           >
+            {data && <GothicCornerOrnaments size="xs" opacityClass="opacity-55" />}
             {/* Thumbnail */}
             <div className="w-full sm:w-32 h-20 shrink-0 bg-[#090b0f] border border-[#d6cfc2]/12 overflow-hidden flex items-center justify-center">
               {data?.thumbnail ? (
@@ -1123,10 +1139,11 @@ export const CreditsModal: React.FC<{
   return (
     <ModalShell title={ui.credits} lang={lang} maxWidth="max-w-md">
       <div className="space-y-4 mb-6 text-center py-2">
-        <div className="font-display-auto text-lg tracking-[0.22em] text-[#eae5da]" dir="ltr">
+        <div className="font-display-auto text-lg tracking-[0.22em] text-[#f2ebdc]" dir="ltr">
           THE LAST SOUL
         </div>
-        <div className="pt-2 pb-3 border-y border-[#d6cfc2]/14 space-y-1.5">
+        <GothicDivider compact />
+        <div className="pt-2 pb-3 space-y-1.5">
           <div className="text-[11px] tracking-[0.12em] text-[#a39e94]">
             {ui.creditsCreatedBy}
           </div>

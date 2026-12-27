@@ -12,6 +12,7 @@ import type { HudSnapshot, Language, WeaponId } from '../game/types';
 import { MemoriesPuzzleBoard } from './MemoriesBoard';
 import { BestiarySprite } from './BestiarySprite';
 import { ModalShell, OverlayButton } from './Overlays';
+import { GothicBagCrest, GothicCornerOrnaments } from './GothicFrame';
 
 export const BagModal: React.FC<{
   hud: HudSnapshot;
@@ -68,9 +69,10 @@ export const BagModal: React.FC<{
       title={`${ui.bagLabel} · ${hud.isPlayStationController ? 'L1' : 'I'}`}
       lang={lang}
       maxWidth="max-w-2xl"
+      headerIcon={<GothicBagCrest />}
     >
-      {/* Sleek horizontal tab bar */}
-      <div className="flex items-center gap-2 mb-4 pb-2 border-b border-[#d6cfc2]/12 overflow-x-auto">
+      {/* Engraved brass horizontal tab rail */}
+      <div className="flex items-center justify-center sm:justify-start gap-2 mb-4 pb-3 border-b border-[#c9a968]/20 overflow-x-auto">
         {tabs.map((t) => {
           const active = tab === t.id;
           return (
@@ -79,16 +81,14 @@ export const BagModal: React.FC<{
               type="button"
               onClick={() => setTab(t.id)}
               data-testid={`bag-tab-${t.id}`}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs border transition-colors whitespace-nowrap cursor-pointer ${
-                active
-                  ? 'bg-[#dfdace] text-[#0c0e12] border-[#dfdace] font-semibold'
-                  : 'bg-transparent text-[#bfb9ae] border-[#d6cfc2]/20 hover:border-[#d6cfc2]/45'
+              className={`soul-tab flex items-center gap-1.5 px-3.5 py-2 text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                active ? 'soul-tab-active' : ''
               }`}
             >
               {t.icon}
               <span>{t.label}</span>
               {t.count && (
-                <span className={`font-mono text-[10px] tabular-nums ${active ? 'text-[#282b33]' : 'text-[#8c877f]'}`}>
+                <span className={`font-mono text-[10px] tabular-nums ${active ? 'text-[#2a2216]' : 'text-[#9e9484]'}`}>
                   {t.count}
                 </span>
               )}
@@ -109,18 +109,23 @@ export const BagModal: React.FC<{
             return (
               <div
                 key={wid}
-                className={`p-2.5 border transition-colors flex flex-col justify-between gap-1.5 ${
+                className={`soul-slot p-3 flex flex-col justify-between gap-2 ${
                   isLegendary ? 'sm:col-span-2' : ''
                 } ${
                   active
                     ? isLegendary
-                      ? 'border-[#e0a268] bg-[#1f171a]'
-                      : 'border-[#e8dfc8] bg-[#1a1e28]'
+                      ? 'soul-slot-legendary'
+                      : 'soul-slot-active'
                     : unlocked
-                    ? 'border-[#d6cfc2]/22 bg-[#12151c]'
-                    : 'border-[#d6cfc2]/10 bg-[#0d0f14] opacity-55'
+                    ? isLegendary
+                      ? 'soul-slot-legendary opacity-90'
+                      : ''
+                    : 'opacity-50'
                 }`}
               >
+                {(active || (unlocked && isLegendary)) && (
+                  <GothicCornerOrnaments size="xs" opacityClass="opacity-80" />
+                )}
                 <div className="flex items-start gap-3">
                   <div className="w-12 h-12 shrink-0 flex items-center justify-center border border-[#d6cfc2]/16 bg-[#0a0c10]">
                     {url ? (
@@ -198,16 +203,17 @@ export const BagModal: React.FC<{
       {/* Tab 3: Lantern, Souls & Relics */}
       {tab === 'items' && (
         <div className="space-y-3 mb-4">
-          <div className="p-3.5 border border-[#d6cfc2]/18 bg-[#12151c] flex items-center justify-between gap-4">
+          <div className="soul-slot p-3.5 flex items-center justify-between gap-4">
+            <GothicCornerOrnaments size="xs" opacityClass="opacity-65" />
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 flex items-center justify-center border border-[#c9b99b]/35 bg-[#1b1a16] text-[#f2d694]">
+              <div className="w-11 h-11 flex items-center justify-center border border-[#c9a968]/45 bg-[#16130e] text-[#f2d694]">
                 <Flame className="w-5 h-5" />
               </div>
               <div>
-                <div className="font-display-auto text-sm text-[#ece6da]">
+                <div className="font-display-auto text-sm text-[#f0e8d9]">
                   {ui.soulsLabel}: <span className="font-mono tabular-nums text-[#b8e2ff]">{hud.soulsCollected}</span>
                 </div>
-                <div className="text-[11px] text-[#a59f94] mt-0.5">
+                <div className="text-[11px] text-[#afa799] mt-0.5">
                   {ui.lanternTierLabel}: <span className="font-mono text-[#f2d694]">+{hud.lanternBonusDamage}</span>{' '}
                   {isRtl ? '(كل 10 أرواح تزيد الضرر)' : '(+2 damage every 10 souls)'}
                 </div>
@@ -217,7 +223,7 @@ export const BagModal: React.FC<{
               type="button"
               disabled={!hud.canMend}
               onClick={onMend}
-              className="px-3 py-1.5 text-xs border border-[#f5d590]/55 text-[#f5e3be] hover:bg-[#f5d590]/20 disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="soul-btn px-3.5 py-2 text-xs text-[#f5e3be] flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               <Heart className="w-3.5 h-3.5" />
               <span>
@@ -227,28 +233,28 @@ export const BagModal: React.FC<{
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div className="p-3 border border-[#d6cfc2]/14 bg-[#10131a]">
-              <div className="text-[10px] tracking-[0.12em] text-[#8d8a84] mb-1">
+            <div className="soul-slot p-3">
+              <div className="text-[10px] tracking-[0.12em] text-[#a0998d] mb-1">
                 {ui.bossesSilencedLabel}
               </div>
-              <div className="font-mono text-lg tabular-nums text-[#eae5da]">
+              <div className="font-mono text-lg tabular-nums text-[#f0e9db]">
                 {hud.defeatedBosses.length} / 6
               </div>
             </div>
-            <div className="p-3 border border-[#d6cfc2]/14 bg-[#10131a]">
-              <div className="text-[10px] tracking-[0.12em] text-[#8d8a84] mb-1">
+            <div className="soul-slot p-3">
+              <div className="text-[10px] tracking-[0.12em] text-[#a0998d] mb-1">
                 {ui.memoriesCollectedLabel}
               </div>
-              <div className="font-mono text-lg tabular-nums text-[#eae5da]">
+              <div className="font-mono text-lg tabular-nums text-[#f0e9db]">
                 {hud.collectedMemories.length} / {ALL_MEMORIES.length}
               </div>
             </div>
-            <div className="p-3 border border-[#d6cfc2]/14 bg-[#10131a] col-span-2 sm:col-span-1">
-              <div className="text-[10px] tracking-[0.12em] text-[#8d8a84] mb-1 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-[#c9b99b]" />
+            <div className="soul-slot p-3 col-span-2 sm:col-span-1">
+              <div className="text-[10px] tracking-[0.12em] text-[#a0998d] mb-1 flex items-center gap-1">
+                <Sparkles className="w-3 h-3 text-[#d6ba84]" />
                 <span>{ui.progress}</span>
               </div>
-              <div className="font-mono text-lg tabular-nums text-[#eae5da]">
+              <div className="font-mono text-lg tabular-nums text-[#f0e9db]">
                 {hud.progressPercent}%
               </div>
             </div>
@@ -361,13 +367,12 @@ export const BagModal: React.FC<{
             return (
               <div
                 data-testid="bag-abyssal-relic-card"
-                className={`relative overflow-hidden border p-3.5 flex items-center gap-3.5 transition-colors ${
-                  hasRelic
-                    ? 'border-[#cf4545]/60 bg-gradient-to-r from-[#1d0b0e] via-[#130a0c] to-[#1a100c] shadow-[inset_0_0_24px_rgba(180,36,42,0.18)]'
-                    : 'border-[#5a4a4c]/35 bg-[#0c0a0d] opacity-75'
+                className={`relative overflow-hidden soul-slot p-3.5 flex items-center gap-3.5 transition-colors ${
+                  hasRelic ? 'soul-slot-legendary' : 'opacity-75'
                 }`}
               >
-                <div className="w-14 h-14 shrink-0 flex items-center justify-center border border-[#9a6b48]/45 bg-[#090608]">
+                {hasRelic && <GothicCornerOrnaments size="xs" opacityClass="opacity-85" />}
+                <div className="w-14 h-14 shrink-0 flex items-center justify-center border border-[#b48454]/55 bg-[#090608]">
                   <img
                     src={NF_RELIC_ABYSSAL_HORN_URL}
                     alt={isRtl ? 'ختم قرن الهاوية' : 'Sigil of the Abyssal Horn'}
@@ -431,14 +436,17 @@ export const BagModal: React.FC<{
                     return (
                       <div
                         key={entry.id}
-                        className={`p-3 border transition-colors ${
+                        className={`soul-slot p-3 ${
                           unlocked
                             ? group === 'boss'
-                              ? 'border-[#d6b77f]/30 bg-[#15141a]'
-                              : 'border-[#d6cfc2]/20 bg-[#12151c]'
-                            : 'border-[#d6cfc2]/10 bg-[#0d0f14] opacity-60'
+                              ? 'soul-slot-active'
+                              : ''
+                            : 'opacity-55'
                         }`}
                       >
+                        {unlocked && group === 'boss' && (
+                          <GothicCornerOrnaments size="xs" opacityClass="opacity-60" />
+                        )}
                         <div className="flex items-start gap-2.5">
                           <BestiarySprite id={entry.id} category={entry.category} unlocked={unlocked} />
                           <div className="min-w-0 flex-1">

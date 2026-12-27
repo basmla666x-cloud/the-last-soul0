@@ -172,6 +172,11 @@ export const DEMONIC_EYE_SHEET_URL = '/src/assets/images/demonic_eye_sheet_17982
 export const CHAPTER2_GLITCH_BG_URL = '/src/assets/images/chapter2_glitch_bg_1798291718271.jpg';
 export const NF_TRANSITION_PASSAGE_BG_URL = '/src/assets/images/nf_transition_passage_bg_1798362179771.jpg';
 export const NF_RELIC_ABYSSAL_HORN_URL = '/src/assets/images/nf_relic_abyssal_horn.png';
+export const UI_GOTHIC_CORNER_URL = '/src/assets/images/ui_gothic_corner.png';
+export const UI_OBSIDIAN_PANEL_TEX_URL = '/src/assets/images/ui_obsidian_panel_tex.jpg';
+export const UI_MENU_DIVIDER_URL = '/src/assets/images/ui_menu_divider.png';
+export const UI_BAG_CREST_URL = '/src/assets/images/ui_bag_crest.png';
+export const UI_TITLE_EMBLEM_URL = '/src/assets/images/ui_title_emblem.png';
 
 export const SPRITE_SHEET_URLS = {
   hero: '/src/assets/images/hero_spritesheet_1797883388360.jpg',

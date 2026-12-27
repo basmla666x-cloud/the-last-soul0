@@ -3,6 +3,7 @@ import { Headphones, Mic, Pause, Play, RotateCcw, SkipBack, Square, Volume2, Vol
 import { NF_SPEAKER_NAMES } from '../game/noForgiveness/story';
 import type { AudioLogDef } from '../game/noForgiveness/types';
 import type { Language } from '../game/types';
+import { GothicCornerOrnaments } from './GothicFrame';
 
 interface AudioTapePlayerProps {
   log: AudioLogDef;
@@ -421,9 +422,10 @@ export const AudioTapePlayer: React.FC<AudioTapePlayerProps> = ({
       />
 
       <div
-        className="soul-frame w-full max-w-xl p-5 sm:p-7 animate-subtle-in border-[#9a3a3a]/55"
+        className="soul-frame relative w-full max-w-xl p-5 sm:p-7 animate-subtle-in border-[#9a3a3a]/55"
         onClick={(e) => e.stopPropagation()}
       >
+        <GothicCornerOrnaments size="md" />
         {/* Header */}
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#9a3a3a]/28">
           <div className="flex flex-col gap-1">

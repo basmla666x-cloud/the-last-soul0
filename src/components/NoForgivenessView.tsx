@@ -11,6 +11,7 @@ import { AudioTapePlayer } from './AudioTapePlayer';
 import { MobileControls } from './MobileControls';
 import { SettingsModal } from './Overlays';
 import { UnifiedDialogueBox } from './UnifiedDialogueBox';
+import { GothicCornerOrnaments } from './GothicFrame';
 import { getInputGlyphs } from '../game/systems/inputGlyphs';
 import {
   getEffectiveUiScale,
@@ -838,7 +839,8 @@ export const NoForgivenessView: React.FC<{
           data-testid="nf-relic-unlock-banner"
           className="pointer-events-none fixed inset-x-0 top-24 z-[92] flex justify-center px-4 animate-subtle-in"
         >
-          <div className="soul-frame max-w-md w-full px-5 py-4 border-[#e0a25c]/75 flex items-center gap-4 bg-[#14090b]/96">
+          <div className="soul-frame relative max-w-md w-full px-5 py-4 border-[#e0a25c]/75 flex items-center gap-4 bg-[#14090b]/96">
+            <GothicCornerOrnaments size="sm" />
             <img
               src={NF_RELIC_ABYSSAL_HORN_URL}
               alt=""
