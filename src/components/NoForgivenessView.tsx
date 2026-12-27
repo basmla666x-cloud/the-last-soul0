@@ -20,6 +20,7 @@ import {
 } from '../game/systems/uiScale';
 import {
   CHAPTER2_GLITCH_BG_URL,
+  NF_RELIC_ABYSSAL_HORN_URL,
   getSpritePack,
   onSpritePackReady,
 } from '../game/spriteImages';
@@ -793,21 +794,66 @@ export const NoForgivenessView: React.FC<{
         </div>
       )}
 
-      {/* Boss Bar (subtle crimson hairline aesthetic) */}
+      {/* Boss Bar (subtle crimson hairline aesthetic — also powers Lucifer secret boss!) */}
       {snap.boss && snap.phase === 'playing' && (
-        <div className="pointer-events-none fixed bottom-8 inset-x-0 flex flex-col items-center px-6">
+        <div
+          data-testid="nf-boss-bar"
+          className="pointer-events-none fixed bottom-8 inset-x-0 flex flex-col items-center px-6"
+        >
           <div className="w-full max-w-lg">
-            <div className="flex items-center justify-between text-xs tracking-[0.22em] text-[#e2dad0] mb-1.5 uppercase">
-              <span>{snap.boss.name}</span>
-              <span className="text-[10px] text-[#b44c4c]">
-                {snap.boss.maxPhases > 1 ? `${snap.boss.phase} / ${snap.boss.maxPhases}` : ''}
+            <div className="flex items-center justify-between text-xs tracking-[0.22em] text-[#e8dfd4] mb-1.5 uppercase">
+              <span className={snap.boss.id === 'lucifer_abyss' ? 'text-[#f2c4bc] font-semibold' : ''}>
+                {snap.boss.name}
+              </span>
+              <span className="text-[10px] font-mono tabular-nums text-[#cf6262]">
+                {snap.boss.hp} / {snap.boss.maxHp}
+                {snap.boss.maxPhases > 1 ? ` · P${snap.boss.phase}/${snap.boss.maxPhases}` : ''}
               </span>
             </div>
-            <div className="w-full h-2.5 bg-[#0f0d10]/90 border border-[#8e3636]/55">
+            <div className="w-full h-2.5 bg-[#0f0b0d]/92 border border-[#a8383c]/70 shadow-[0_4px_16px_rgba(0,0,0,0.8)]">
               <div
-                className="h-full bg-[#9e2f32] transition-all duration-150"
+                className="h-full bg-gradient-to-r from-[#781b20] via-[#b83236] to-[#dc5e4e] transition-all duration-150"
                 style={{ width: `${Math.max(0, (snap.boss.hp / snap.boss.maxHp) * 100)}%` }}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle Underground Zone Title when inside a hidden catacomb or ritual sanctum */}
+      {snap.inUnderground && snap.undergroundTitle && snap.phase === 'playing' && (
+        <div
+          data-testid="nf-underground-title"
+          className="pointer-events-none fixed top-16 inset-x-0 flex justify-center px-4"
+        >
+          <span className="font-display-auto text-[11px] sm:text-xs tracking-[0.24em] text-[#d8b89a]/88 uppercase bg-[#0a0608]/68 px-4 py-1 border-x border-[#9a463e]/45">
+            {snap.undergroundTitle}
+          </span>
+        </div>
+      )}
+
+      {/* Dramatic Relic Unlock Notification: Sigil of the Abyssal Horn */}
+      {snap.relicBanner && (
+        <div
+          data-testid="nf-relic-unlock-banner"
+          className="pointer-events-none fixed inset-x-0 top-24 z-[92] flex justify-center px-4 animate-subtle-in"
+        >
+          <div className="soul-frame max-w-md w-full px-5 py-4 border-[#e0a25c]/75 flex items-center gap-4 bg-[#14090b]/96">
+            <img
+              src={NF_RELIC_ABYSSAL_HORN_URL}
+              alt=""
+              className="w-14 h-14 object-contain game-canvas-pixel shrink-0 drop-shadow-[0_0_16px_rgba(224,142,68,0.55)]"
+            />
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] tracking-[0.22em] text-[#e6b872] uppercase mb-0.5">
+                {isRtl ? 'تم اقتناء أثر نادر' : 'FORBIDDEN RELIC BOUND'}
+              </div>
+              <div className="font-display-auto text-base text-[#f8ead8] font-semibold">
+                {snap.relicBanner.title}
+              </div>
+              <div className="text-[11px] text-[#e2c29c] mt-0.5">
+                {snap.relicBanner.perk}
+              </div>
             </div>
           </div>
         </div>
@@ -835,7 +881,7 @@ export const NoForgivenessView: React.FC<{
       )}
 
       {/* Stage banner & psychological transition flash */}
-      {snap.bannerText && snap.phase === 'playing' && (
+      {snap.bannerText && snap.phase === 'playing' && !snap.inUnderground && (
         <div
           className="pointer-events-none fixed inset-x-0 top-20 flex flex-col items-center text-center transition-opacity duration-500"
           style={{ opacity: snap.bannerAlpha }}

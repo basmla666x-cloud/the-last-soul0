@@ -3,10 +3,10 @@ import { Flame, Heart, Lock, Sparkles, Sword, BookOpen, Package, Skull } from 'l
 import { ALL_MEMORIES } from '../game/levels';
 import { UI_STRINGS } from '../game/localization';
 import { SOUL_REWARD_CONFIG } from '../game/physics';
-import { getSpritePack, onSpritePackReady, ECHO_SHRINE_BG_URL } from '../game/spriteImages';
+import { getSpritePack, onSpritePackReady, ECHO_SHRINE_BG_URL, NF_RELIC_ABYSSAL_HORN_URL } from '../game/spriteImages';
 import { BESTIARY_ENTRIES, isBestiaryEntryUnlocked } from '../game/systems/bestiary';
 import { ALL_ECHO_SHRINES, computeShrineMaxHpBonus } from '../game/systems/echoShrines';
-import { SECRET_DIGITS } from '../game/noForgiveness/secretCode';
+import { SECRET_DIGITS, loadNfSave } from '../game/noForgiveness/secretCode';
 import { WEAPONS, WEAPON_ORDER } from '../game/weapons';
 import type { HudSnapshot, Language, WeaponId } from '../game/types';
 import { MemoriesPuzzleBoard } from './MemoriesBoard';
@@ -350,6 +350,55 @@ export const BagModal: React.FC<{
                     ? 'توجد ثمانية ألواح حجرية منقوشة بالترتيب الروماني عبر فصول القصة.'
                     : 'Eight glowing carved stone plaques hide in Roman-numeral order across the campaign.'}
                 </p>
+              </div>
+            );
+          })()}
+
+          {/* Secret Optional Boss Relic: Sigil of the Abyssal Horn */}
+          {(() => {
+            const nfSave = loadNfSave();
+            const hasRelic = Boolean(nfSave.worldFlags?.hasAbyssalHorn);
+            return (
+              <div
+                data-testid="bag-abyssal-relic-card"
+                className={`relative overflow-hidden border p-3.5 flex items-center gap-3.5 transition-colors ${
+                  hasRelic
+                    ? 'border-[#cf4545]/60 bg-gradient-to-r from-[#1d0b0e] via-[#130a0c] to-[#1a100c] shadow-[inset_0_0_24px_rgba(180,36,42,0.18)]'
+                    : 'border-[#5a4a4c]/35 bg-[#0c0a0d] opacity-75'
+                }`}
+              >
+                <div className="w-14 h-14 shrink-0 flex items-center justify-center border border-[#9a6b48]/45 bg-[#090608]">
+                  <img
+                    src={NF_RELIC_ABYSSAL_HORN_URL}
+                    alt={isRtl ? 'ختم قرن الهاوية' : 'Sigil of the Abyssal Horn'}
+                    className={`w-12 h-12 object-contain game-canvas-pixel ${hasRelic ? '' : 'grayscale opacity-25'}`}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display-auto text-sm text-[#f4dfd8]">
+                      {hasRelic
+                        ? isRtl
+                          ? 'ختم قرن الهاوية'
+                          : 'Sigil of the Abyssal Horn'
+                        : isRtl
+                        ? 'أثر محرّم مفقود'
+                        : 'Lost Forbidden Relic'}
+                    </span>
+                    <span className={`font-mono text-[10px] tracking-[0.14em] ${hasRelic ? 'text-[#f0a878]' : 'text-[#76686a]'}`}>
+                      {hasRelic ? (isRtl ? 'مُقتنى' : 'BOUND') : isRtl ? 'مجهول' : 'SEALED'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#c8ada4] mt-0.5 leading-snug">
+                    {hasRelic
+                      ? isRtl
+                        ? '+18% طاقة روحية مكتسبة، ويوسّع نجمة عصا لوسيفر ويخفض تكلفتها إلى 12 روحًا.'
+                        : '+18% Soul Energy orb gain, widens Lucifer’s Staff pentagram, and lowers its soul cost to 12.'
+                      : isRtl
+                      ? 'همساتٌ تصعد من تحت الدير… لا يظهر إلا لمن يشهد الطقس حتى نهايته.'
+                      : 'Whispers rise beneath the cathedral… only appears to those who witness the ritual to its end.'}
+                  </p>
+                </div>
               </div>
             );
           })()}

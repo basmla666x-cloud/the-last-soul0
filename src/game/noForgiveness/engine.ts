@@ -6,7 +6,13 @@ import {
   resolveAxisCollisions,
   type SolidSurface,
 } from '../physics';
-import { getSpritePack, onSpritePackReady, type ExtractedFrame, type SpriteSheetPack } from '../spriteImages';
+import {
+  ensureNoForgivenessAssetsLoaded,
+  getSpritePack,
+  onSpritePackReady,
+  type ExtractedFrame,
+  type SpriteSheetPack,
+} from '../spriteImages';
 import { SharedGamepadPoller } from '../systems/gamepad';
 import { classifyGamepadId, getInputGlyphs, type InputDeviceKind } from '../systems/inputGlyphs';
 import type { GameSettings } from '../types';
@@ -15,6 +21,15 @@ import {
   markNfStageUnlocked,
   saveNfSave,
 } from './secretCode';
+import {
+  ABYSSAL_HORN_RELIC,
+  UNDERGROUND_ZONES,
+  createRitualEventState,
+  getLuciferAttackHitbox,
+  getLuciferHurtbox,
+  stepRitualEvent,
+  type RitualEventState,
+} from './ritual';
 import { NF_STAGES } from './stages';
 import {
   NF_AUDIO_LOGS,
@@ -265,6 +280,12 @@ export class NoForgivenessEngine {
   private invulnTimer = 0;
   private attackTimer = 0;
   private attackHitSet = new Set<string>();
+  private ritualState: RitualEventState = createRitualEventState();
+  private damageNumbers: Array<{ x: number; y: number; vy: number; text: string; color: string; life: number; maxLife: number; crit: boolean }> = [];
+  private relicBannerTimer = 0;
+  private surfaceReturnX = 520;
+  private undergroundDoorAnim = 0;
+  private pendingAttackCultistFlag = false;
   private dashTimer = 0;
   private dashCooldown = 0;
   private climbing = false;
@@ -356,6 +377,7 @@ export class NoForgivenessEngine {
     this.audio = new AudioSystem(settings);
     this.audio.unlock();
     this.sprites = getSpritePack();
+    void ensureNoForgivenessAssetsLoaded();
     this.unsubSprites = onSpritePackReady((pack) => {
       this.sprites = pack;
     });
@@ -588,17 +610,19 @@ export class NoForgivenessEngine {
       );
       return;
     }
-    if (this.soulsCollected < NF_INFERNAL_SOUL_COST) {
+    const hasHorn = Boolean(this.save.worldFlags?.hasAbyssalHorn);
+    const staffSoulCost = hasHorn ? ABYSSAL_HORN_RELIC.staffSoulCost : NF_INFERNAL_SOUL_COST;
+    if (this.soulsCollected < staffSoulCost) {
       this.showToast(
         this.settings.language === 'ar'
-          ? `تحتاج ${NF_INFERNAL_SOUL_COST} روحًا`
-          : `Requires ${NF_INFERNAL_SOUL_COST} collected souls`,
+          ? `تحتاج ${staffSoulCost} روحًا`
+          : `Requires ${staffSoulCost} collected souls`,
         1.8
       );
       return;
     }
     this.activeWeaponId = 'lucifer_staff';
-    this.soulsCollected -= NF_INFERNAL_SOUL_COST;
+    this.soulsCollected -= staffSoulCost;
     this.soul = Math.max(0, this.soul - Math.round((this.maxSoul * NF_INFERNAL_ENERGY_COST_PCT) / 100));
     this.attackTimer = 0.42;
     this.invulnTimer = Math.max(this.invulnTimer, 0.35);
@@ -606,7 +630,7 @@ export class NoForgivenessEngine {
     this.pentagrams.push({
       x: Math.max(40, Math.min(this.stage.width - 40, targetX)),
       y: this.stage.groundY,
-      radius: 138,
+      radius: Math.round(138 * (hasHorn ? ABYSSAL_HORN_RELIC.pentagramRadiusBonus : 1)),
       timer: 0.45,
       maxTimer: 0.45,
       erupted: false,
@@ -647,6 +671,27 @@ export class NoForgivenessEngine {
     this.projectiles = [];
     this.pentagrams = [];
     this.orbs = [];
+    this.damageNumbers = [];
+    this.undergroundDoorAnim = 0;
+    const ug = UNDERGROUND_ZONES[stageId];
+    this.ritualState = createRitualEventState(
+      ug?.hasRitual ? 740 : 760,
+      ug?.groundY ?? def.groundY,
+      Boolean(this.save.worldFlags?.luciferDefeated),
+      Boolean(this.save.worldFlags?.hasAbyssalHorn)
+    );
+    // Support direct ?nf_ritual=1 verification entry straight inside the hidden sanctum
+    if (
+      stageId === 'nf_no_forgiveness' &&
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('nf_ritual') === '1'
+    ) {
+      this.surfaceReturnX = ug?.entranceX ?? 520;
+      this.ritualState.inUnderground = true;
+      this.ritualState.doorOpenRatio = 1;
+      this.px = 520;
+      this.py = (ug?.groundY ?? def.groundY) - this.ph;
+    }
     this.destructibles = (def.destructibles ?? []).map((d) => ({ ...d, broken: false }));
     this.chests = (def.chests ?? []).map((c) => ({
       id: c.id,
@@ -737,14 +782,16 @@ export class NoForgivenessEngine {
     }
 
     // Center camera immediately on spawn
-    this.camX = Math.max(0, Math.min(def.width - VIRTUAL_W, this.px - VIRTUAL_W * 0.35));
+    const initWorldW = ug && this.ritualState.inUnderground ? ug.width : def.width;
+    this.camX = Math.max(0, Math.min(initWorldW - VIRTUAL_W, this.px - VIRTUAL_W * 0.35));
 
     const psych = PSYCH_PROFILES[def.psychStage];
+    const skipOpening = playOpeningBlack && !this.ritualState.inUnderground;
     this.psychCaption = this.settings.language === 'ar' ? psych.captionAr : psych.captionEn;
-    this.psychCaptionTimer = playOpeningBlack ? 0 : 3.2;
-    this.bannerTimer = playOpeningBlack ? 0 : 3.8;
+    this.psychCaptionTimer = skipOpening || this.ritualState.inUnderground ? 0 : 3.2;
+    this.bannerTimer = skipOpening || this.ritualState.inUnderground ? 0 : 3.8;
 
-    if (playOpeningBlack) {
+    if (skipOpening) {
       this.phase = 'opening_black';
       this.openingTimer = 0;
       this.openingBeepCount = 0;
@@ -897,18 +944,54 @@ export class NoForgivenessEngine {
   private findNearbyInteract(): { type: 'interact' | 'log'; item: unknown } | null {
     const cx = this.px + this.pw / 2;
     const cy = this.py + this.ph / 2;
-    for (const log of this.stage.audioLogs) {
-      if (this.save.collectedAudioLogs.includes(log.id)) continue;
-      if (Math.hypot(cx - log.x, cy - log.y) < 62) {
-        return { type: 'log', item: log };
+    const ug = UNDERGROUND_ZONES[this.stage.id];
+    if (!this.ritualState.inUnderground) {
+      for (const log of this.stage.audioLogs) {
+        if (this.save.collectedAudioLogs.includes(log.id)) continue;
+        if (Math.hypot(cx - log.x, cy - log.y) < 62) {
+          return { type: 'log', item: log };
+        }
+      }
+      for (const it of this.stage.interactables) {
+        if (it.kind === 'door' && !it.isStageExit) continue;
+        const ix = it.x + it.w / 2;
+        const iy = it.y + it.h / 2;
+        if (Math.hypot(cx - ix, cy - iy) < 68) {
+          return { type: 'interact', item: it };
+        }
       }
     }
-    for (const it of this.stage.interactables) {
-      if (it.kind === 'door' && !it.isStageExit) continue;
-      const ix = it.x + it.w / 2;
-      const iy = it.y + it.h / 2;
-      if (Math.hypot(cx - ix, cy - iy) < 68) {
-        return { type: 'interact', item: it };
+    if (ug && !this.ritualState.inUnderground) {
+      if (Math.hypot(cx - ug.entranceX, cy - (ug.entranceY - 40)) < 76) {
+        return {
+          type: 'interact',
+          item: {
+            id: '__underground_enter__',
+            kind: 'door',
+            x: ug.entranceX - 24,
+            y: ug.entranceY - 82,
+            w: 48,
+            h: 82,
+            labelEn: ug.labelEn,
+            labelAr: ug.labelAr,
+          },
+        };
+      }
+    } else if (ug && this.ritualState.inUnderground && !this.ritualState.lucifer.active) {
+      if (Math.hypot(cx - ug.exitX, cy - (ug.groundY - 40)) < 76) {
+        return {
+          type: 'interact',
+          item: {
+            id: '__underground_exit__',
+            kind: 'door',
+            x: ug.exitX - 24,
+            y: ug.groundY - 82,
+            w: 48,
+            h: 82,
+            labelEn: 'Ascend to Cathedral',
+            labelAr: 'الصعود إلى الدير',
+          },
+        };
       }
     }
     return null;
@@ -933,6 +1016,32 @@ export class NoForgivenessEngine {
     }
 
     const it = near.item as NfStageDef['interactables'][number];
+    if (it.id === '__underground_enter__') {
+      const ug = UNDERGROUND_ZONES[this.stage.id];
+      if (ug) {
+        this.surfaceReturnX = this.px;
+        this.ritualState.inUnderground = true;
+        this.undergroundDoorAnim = 0;
+        this.px = ug.exitX + 64;
+        this.py = ug.groundY - this.ph;
+        this.camX = Math.max(0, this.px - VIRTUAL_W * 0.3);
+        this.audio.playStoneDoor();
+        this.addShake(0.28, 6);
+        this.showToast(this.settings.language === 'ar' ? ug.labelAr : ug.labelEn, 2.6);
+        this.emitSnapshot();
+      }
+      return;
+    }
+    if (it.id === '__underground_exit__') {
+      this.ritualState.inUnderground = false;
+      this.px = this.surfaceReturnX;
+      this.py = this.stage.groundY - this.ph;
+      this.camX = Math.max(0, Math.min(this.stage.width - VIRTUAL_W, this.px - VIRTUAL_W * 0.35));
+      this.audio.playStoneDoor();
+      this.addShake(0.2, 4);
+      this.emitSnapshot();
+      return;
+    }
     if (it.sceneId) {
       this.startScene(it.sceneId);
       return;
@@ -1019,6 +1128,10 @@ export class NoForgivenessEngine {
   }
 
   private getSolids(): SolidSurface[] {
+    const ug = UNDERGROUND_ZONES[this.stage.id];
+    if (ug && this.ritualState.inUnderground) {
+      return [{ x: 0, y: ug.groundY, w: ug.width, h: 180 }];
+    }
     const out: SolidSurface[] = [];
     this.stage.platforms.forEach((p, idx) => {
       if (p.crumble && this.crumbledPlatforms.has(idx)) return;
@@ -1272,8 +1385,112 @@ export class NoForgivenessEngine {
       this.counterText.y -= 28 * rawDt;
       if (this.counterText.life <= 0) this.counterText = null;
     }
+    if (this.relicBannerTimer > 0) {
+      this.relicBannerTimer = Math.max(0, this.relicBannerTimer - rawDt);
+    }
+    for (let i = this.damageNumbers.length - 1; i >= 0; i--) {
+      const dn = this.damageNumbers[i];
+      dn.life -= rawDt;
+      dn.y += dn.vy * rawDt;
+      dn.vy += 90 * rawDt;
+      if (dn.life <= 0) this.damageNumbers.splice(i, 1);
+    }
     this.time += dt;
     this.pollGamepad();
+
+    // Update hidden underground Ritual of Lucifer event & Lucifer boss AI
+    const activeUg = UNDERGROUND_ZONES[this.stage.id];
+    if (activeUg && this.ritualState.inUnderground) {
+      this.undergroundDoorAnim = Math.min(1, this.undergroundDoorAnim + rawDt * 1.4);
+      this.ritualState.doorOpenRatio = this.undergroundDoorAnim;
+      if (activeUg.hasRitual) {
+        const rs = this.ritualState;
+        const rEvents = stepRitualEvent(rs, rawDt, {
+          playerX: this.px + this.pw / 2,
+          playerY: this.py + this.ph / 2,
+          playerAttackedCultist: this.pendingAttackCultistFlag,
+          timeSec: this.time,
+        });
+        this.pendingAttackCultistFlag = false;
+        if (rEvents.startedObserving) {
+          this.audio.playRitualPulse(0.25);
+        }
+        if (rEvents.escalationTick) {
+          this.audio.playRitualPulse(rs.intensity);
+        }
+        if (rEvents.summoningStarted) {
+          this.audio.playLuciferRoar();
+          this.addShake(0.8, 11);
+          this.showToast(
+            this.settings.language === 'ar'
+              ? 'الأرض تنشقّ تحت المعبد...'
+              : 'The stone splits beneath the sanctum...',
+            2.4
+          );
+        }
+        if (rEvents.luciferSpawned) {
+          this.audio.playLuciferRoar();
+          this.addShake(0.65, 13);
+        }
+        if (rEvents.luciferRoared) {
+          this.audio.playLuciferRoar();
+          this.addShake(0.5, 10);
+        }
+        if (rEvents.pentagramDetonated) {
+          this.audio.playAcolytePentagramBlast();
+          this.addShake(0.35, 8);
+        }
+        if (rEvents.interruptedNow) {
+          this.audio.playGlitchBurst(0.25);
+          this.showToast(
+            this.settings.language === 'ar'
+              ? 'قاطعتَ الطقس... تفرّ الأتباع في ذعر.'
+              : 'You broke the ritual... the cultists scatter in panic.',
+            2.8
+          );
+        }
+        if (rEvents.luciferDefeatedNow) {
+          this.save.worldFlags = { ...(this.save.worldFlags ?? {}), luciferDefeated: true };
+          saveNfSave(this.save);
+          this.audio.playRelicChime();
+          this.addShake(0.55, 9);
+        }
+        // Check Lucifer active melee & pentagram hazards against player
+        const boss = rs.lucifer;
+        if (boss.active && !boss.defeated && boss.move !== 'death') {
+          const pRect = { x: this.px, y: this.py, w: this.pw, h: this.ph };
+          const atkBox = getLuciferAttackHitbox(boss);
+          if (atkBox && !boss.didHitThisSwing && rectsOverlap(pRect, atkBox)) {
+            boss.didHitThisSwing = true;
+            this.damagePlayer(boss.phase === 3 ? 28 : 22);
+          }
+          for (const hz of boss.pentagrams) {
+            if (
+              !hz.damagedPlayer &&
+              hz.timer >= hz.telegraphDuration &&
+              hz.timer <= hz.telegraphDuration + hz.activeDuration &&
+              Math.abs(this.px + this.pw / 2 - hz.x) <= hz.radius * 0.85 &&
+              this.py + this.ph >= hz.y - 110
+            ) {
+              hz.damagedPlayer = true;
+              this.damagePlayer(20);
+            }
+          }
+        }
+        // Collect dropped Abyssal Horn relic when player walks over it
+        if (rs.relicDropped && !rs.relicCollected) {
+          const dist = Math.hypot(this.px + this.pw / 2 - rs.relicX, this.py + this.ph / 2 - rs.relicY);
+          if (dist < 62) {
+            rs.relicCollected = true;
+            this.save.worldFlags = { ...(this.save.worldFlags ?? {}), hasAbyssalHorn: true };
+            saveNfSave(this.save);
+            this.relicBannerTimer = 6.0;
+            this.audio.playRelicChime();
+            this.emitSnapshot();
+          }
+        }
+      }
+    }
 
     // Update crimson blood droplets even during hitstop for visceral punch
     for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
@@ -1527,7 +1744,9 @@ export class NoForgivenessEngine {
       onGround: this.onGround,
       onWall: this.onWall,
     };
-    resolveAxisCollisions(body, dt, this.getSolids(), this.stage.width, moveDown && this.onGround);
+    const ugWorld = UNDERGROUND_ZONES[this.stage.id];
+    const activeWorldW = ugWorld && this.ritualState.inUnderground ? ugWorld.width : this.stage.width;
+    resolveAxisCollisions(body, dt, this.getSolids(), activeWorldW, moveDown && this.onGround);
     this.px = body.x;
     this.py = body.y;
     this.pvx = body.vx;
@@ -1539,8 +1758,13 @@ export class NoForgivenessEngine {
     // Pit recovery
     if (this.py > this.stage.height + 80) {
       this.damagePlayer(20);
-      this.px = this.stage.spawnX;
-      this.py = this.stage.spawnY;
+      if (ugWorld && this.ritualState.inUnderground) {
+        this.px = ugWorld.exitX + 40;
+        this.py = ugWorld.groundY - this.ph;
+      } else {
+        this.px = this.stage.spawnX;
+        this.py = this.stage.spawnY;
+      }
       this.pvx = 0;
       this.pvy = 0;
     }
@@ -1632,7 +1856,9 @@ export class NoForgivenessEngine {
       if (this.boss && this.boss.active && !this.boss.dead && !this.attackHitSet.has(this.boss.def.id)) {
         if (rectsOverlap(hitRect, this.boss)) {
           this.attackHitSet.add(this.boss.def.id);
-          this.boss.hp -= Math.round(baseDmg * 0.88 * dmgMult);
+          const dealt = Math.round(baseDmg * 0.88 * dmgMult);
+          this.boss.hp -= dealt;
+          this.spawnDamageNumber(this.boss.x + this.boss.w / 2, this.boss.y + 12, dealt, isCounter || this.comboStep === 2);
           this.boss.hitFlash = 0.16;
           this.comboCount += 1;
           this.comboDecayTimer = 3.2;
@@ -1651,6 +1877,46 @@ export class NoForgivenessEngine {
           this.audio.playEnemyHitByClass('demonic', isCounter || this.comboStep === 2);
           this.addShake(isCounter ? 0.24 : 0.16, isCounter ? 10 : 7);
           if (this.boss.hp <= 0) this.onBossDefeated();
+        }
+      }
+      // Player melee hits against Lucifer boss or ritual cultists inside underground sanctum
+      if (this.ritualState.inUnderground && UNDERGROUND_ZONES[this.stage.id]?.hasRitual) {
+        const rs = this.ritualState;
+        if (rs.lucifer.active && !rs.lucifer.defeated && rs.lucifer.move !== 'death' && !this.attackHitSet.has('lucifer_abyss')) {
+          const lbBox = getLuciferHurtbox(rs.lucifer);
+          if (rectsOverlap(hitRect, lbBox)) {
+            this.attackHitSet.add('lucifer_abyss');
+            const dealt = Math.round(baseDmg * dmgMult);
+            rs.lucifer.hp = Math.max(0, rs.lucifer.hp - dealt);
+            rs.lucifer.hitFlash = 0.18;
+            if (rs.lucifer.subPhase === 'recovery' && isCounter) {
+              rs.lucifer.move = 'stagger';
+              rs.lucifer.moveTimer = 0.6;
+              rs.lucifer.spriteFrame = 7;
+            }
+            this.comboCount += 1;
+            this.comboDecayTimer = 3.2;
+            this.spawnDamageNumber(rs.lucifer.x, rs.lucifer.y - 118, dealt, isCounter || this.comboStep === 2);
+            this.spawnBloodBurst(rs.lucifer.x, rs.lucifer.y - 76, 18, this.facing, true);
+            this.hitstopTimer = isCounter ? 0.08 : 0.05;
+            this.audio.playEnemyHitByClass('demonic', isCounter || this.comboStep === 2);
+            this.addShake(0.18, 7);
+          }
+        } else if (rs.phase === 'observing' || rs.phase === 'escalating') {
+          for (const c of rs.cultists) {
+            if (!c.alive || this.attackHitSet.has(c.id)) continue;
+            const cx = rs.centerX + c.offsetX;
+            const cRect = { x: cx - 22, y: rs.groundY - 76, w: 44, h: 76 };
+            if (rectsOverlap(hitRect, cRect)) {
+              this.attackHitSet.add(c.id);
+              const dealt = Math.round(baseDmg * dmgMult);
+              c.hp -= dealt;
+              c.hitFlash = 0.25;
+              this.pendingAttackCultistFlag = true;
+              this.spawnDamageNumber(cx, rs.groundY - 68, dealt, false);
+              if (c.hp <= 0) c.alive = false;
+            }
+          }
         }
       }
     }
@@ -1702,7 +1968,7 @@ export class NoForgivenessEngine {
     // Smooth camera with subtle psychological zoom bias
     const targetCamX = Math.max(
       0,
-      Math.min(this.stage.width - VIRTUAL_W, this.px - VIRTUAL_W * 0.42 + this.facing * 55)
+      Math.min(activeWorldW - VIRTUAL_W, this.px - VIRTUAL_W * 0.42 + this.facing * 55)
     );
     this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6);
     const targetZoom = this.boss?.active ? 0.96 : psych.zoomBias;
@@ -1774,7 +2040,8 @@ export class NoForgivenessEngine {
       }
       if (dist < 26) {
         if (o.isRedEnergy) {
-          this.soul = Math.min(this.maxSoul, this.soul + o.amount);
+          const mult = this.save.worldFlags?.hasAbyssalHorn ? ABYSSAL_HORN_RELIC.soulEnergyMultiplier : 1;
+          this.soul = Math.min(this.maxSoul, this.soul + o.amount * mult);
         } else {
           this.soulsCollected += o.amount;
         }
@@ -1817,10 +2084,25 @@ export class NoForgivenessEngine {
           if (this.boss && this.boss.active && !this.boss.dead && !pg.hitSet.has(this.boss.def.id)) {
             if (Math.abs(this.boss.x + this.boss.w / 2 - pg.x) <= pg.radius) {
               pg.hitSet.add(this.boss.def.id);
-              this.boss.hp -= Math.round(pg.damage * 0.9);
+              const dealt = Math.round(pg.damage * 0.9);
+              this.boss.hp -= dealt;
               this.boss.hitFlash = 0.25;
+              this.spawnDamageNumber(this.boss.x + this.boss.w / 2, this.boss.y + 8, dealt, true);
               if (this.boss.hp <= 0) this.onBossDefeated();
             }
+          }
+          if (
+            this.ritualState.inUnderground &&
+            this.ritualState.lucifer.active &&
+            !this.ritualState.lucifer.defeated &&
+            !pg.hitSet.has('lucifer_abyss') &&
+            Math.abs(this.ritualState.lucifer.x - pg.x) <= pg.radius
+          ) {
+            pg.hitSet.add('lucifer_abyss');
+            const dealt = Math.round(pg.damage * 0.95);
+            this.ritualState.lucifer.hp = Math.max(0, this.ritualState.lucifer.hp - dealt);
+            this.ritualState.lucifer.hitFlash = 0.25;
+            this.spawnDamageNumber(this.ritualState.lucifer.x, this.ritualState.lucifer.y - 122, dealt, true);
           }
         } else if (!pg.hitSet.has('player')) {
           const pxCenter = this.px + this.pw / 2;
@@ -2187,9 +2469,16 @@ export class NoForgivenessEngine {
     // Subtle narrative zoom + screen shake
     const shakeX = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeAmp * 2 : 0;
     const shakeY = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeAmp * 2 : 0;
+    const ugZone = UNDERGROUND_ZONES[this.stage.id];
+    const isUnderground = Boolean(ugZone && this.ritualState.inUnderground);
+    const ritualTremor = isUnderground ? this.ritualState.tremor * 6 : 0;
+    const effZoom = isUnderground ? this.camZoom * this.ritualState.cameraZoom : this.camZoom;
     ctx.save();
-    ctx.translate(VIRTUAL_W / 2 + shakeX, VIRTUAL_H / 2 + shakeY);
-    ctx.scale(this.camZoom, this.camZoom);
+    ctx.translate(
+      VIRTUAL_W / 2 + shakeX + (ritualTremor > 0 ? (Math.random() - 0.5) * ritualTremor : 0),
+      VIRTUAL_H / 2 + shakeY + (ritualTremor > 0 ? (Math.random() - 0.5) * ritualTremor : 0)
+    );
+    ctx.scale(effZoom, effZoom);
     ctx.translate(-VIRTUAL_W / 2, -VIRTUAL_H / 2);
 
     this.drawBackdrop(ctx);
@@ -2197,25 +2486,35 @@ export class NoForgivenessEngine {
     ctx.save();
     ctx.translate(-this.camX, 0);
 
-    this.drawWorldArchitecture(ctx);
-    this.drawDemonicProps(ctx, false);
-    this.drawBackgroundFigures(ctx);
-    this.drawDelayedMirror(ctx);
-    this.drawInteractables(ctx);
-    this.drawChestsAndDestructibles(ctx);
-    this.drawAudioLogs(ctx);
-    this.drawPlatforms(ctx);
-    this.drawPentagrams(ctx);
-    this.drawBloodDecals(ctx);
-    this.drawLadders(ctx);
-    this.drawHazards(ctx);
-    this.drawOrbs(ctx);
-    this.drawEnemies(ctx);
-    this.drawBoss(ctx);
-    this.drawPlayer(ctx);
-    this.drawBloodDrops(ctx);
-    this.drawProjectiles(ctx);
-    this.drawDemonicProps(ctx, true);
+    if (isUnderground && ugZone) {
+      this.drawUndergroundWorld(ctx, ugZone);
+      this.drawPlayer(ctx);
+      this.drawBloodDrops(ctx);
+      this.drawPentagrams(ctx);
+      this.drawDamageNumbers(ctx);
+    } else {
+      this.drawWorldArchitecture(ctx);
+      this.drawDemonicProps(ctx, false);
+      this.drawBackgroundFigures(ctx);
+      this.drawDelayedMirror(ctx);
+      this.drawUndergroundEntrance(ctx);
+      this.drawInteractables(ctx);
+      this.drawChestsAndDestructibles(ctx);
+      this.drawAudioLogs(ctx);
+      this.drawPlatforms(ctx);
+      this.drawPentagrams(ctx);
+      this.drawBloodDecals(ctx);
+      this.drawLadders(ctx);
+      this.drawHazards(ctx);
+      this.drawOrbs(ctx);
+      this.drawEnemies(ctx);
+      this.drawBoss(ctx);
+      this.drawPlayer(ctx);
+      this.drawBloodDrops(ctx);
+      this.drawProjectiles(ctx);
+      this.drawDemonicProps(ctx, true);
+      this.drawDamageNumbers(ctx);
+    }
 
     // Flooded station water surface
     if (this.stage.waterLevelY) {
@@ -2231,8 +2530,10 @@ export class NoForgivenessEngine {
 
     ctx.restore();
 
-    // Weather particles (rain / red rain / embers)
-    this.drawWeather(ctx);
+    // Weather particles (rain / red rain / embers) — outdoor surface only
+    if (!isUnderground) {
+      this.drawWeather(ctx);
+    }
 
     // Psychological tint wash & vignette
     const psych = PSYCH_PROFILES[this.stage.psychStage];
@@ -2300,6 +2601,29 @@ export class NoForgivenessEngine {
     let speed = 0.16;
     let tint = 'rgba(0,0,0,0)';
     let sxFrac = 0;
+
+    const ug = UNDERGROUND_ZONES[this.stage.id];
+    if (ug && this.ritualState.inUnderground) {
+      const ugImg = ug.hasRitual ? this.sprites.nfRitualChamberBg : this.sprites.nfUndergroundCatacombBg;
+      if (ugImg && ugImg.complete && ugImg.naturalWidth > 0) {
+        const iw = ugImg.naturalWidth;
+        const ih = ugImg.naturalHeight;
+        const scale = Math.max(VIRTUAL_W / iw, VIRTUAL_H / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const px = -Math.max(0, (dw - VIRTUAL_W) * 0.5) - Math.min(80, this.camX * 0.08);
+        ctx.save();
+        ctx.globalAlpha = 0.92;
+        ctx.drawImage(ugImg, px, (VIRTUAL_H - dh) * 0.5, dw, dh);
+        // Ritual atmospheric crimson wash intensifies smoothly across 0..15s
+        if (ug.hasRitual && this.ritualState.intensity > 0.01) {
+          ctx.fillStyle = `rgba(128, 12, 22, ${this.ritualState.intensity * 0.28})`;
+          ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        }
+        ctx.restore();
+      }
+      return;
+    }
 
     if (v === 'hospital') {
       img = this.sprites.nfBgHospital;
@@ -3578,16 +3902,26 @@ export class NoForgivenessEngine {
       bannerSub: this.bannerTimer > 0 ? (lang === 'ar' ? this.stage.subtitleAr : this.stage.subtitleEn) : null,
       bannerAlpha: this.bannerTimer > 0 ? Math.min(1, this.bannerTimer / 0.9) : 0,
       promptHint,
-      boss: this.boss && this.boss.active && !this.boss.dead
-        ? {
-            id: this.boss.def.id,
-            name: lang === 'ar' ? this.boss.def.nameAr : this.boss.def.nameEn,
-            hp: Math.max(0, Math.round(this.boss.hp)),
-            maxHp: this.boss.def.maxHp,
-            phase: this.boss.phase,
-            maxPhases: this.boss.def.phases,
-          }
-        : null,
+      boss:
+        this.ritualState.inUnderground && this.ritualState.lucifer.active && !this.ritualState.lucifer.defeated
+          ? {
+              id: 'lucifer_abyss',
+              name: lang === 'ar' ? 'لوسيفر · تيس الهاوية' : 'LUCIFER · GOAT OF THE ABYSS',
+              hp: Math.max(0, Math.round(this.ritualState.lucifer.hp)),
+              maxHp: this.ritualState.lucifer.maxHp,
+              phase: this.ritualState.lucifer.phase,
+              maxPhases: 3,
+            }
+          : this.boss && this.boss.active && !this.boss.dead
+          ? {
+              id: this.boss.def.id,
+              name: lang === 'ar' ? this.boss.def.nameAr : this.boss.def.nameEn,
+              hp: Math.max(0, Math.round(this.boss.hp)),
+              maxHp: this.boss.def.maxHp,
+              phase: this.boss.phase,
+              maxPhases: this.boss.def.phases,
+            }
+          : null,
       activeScene: this.activeScene ? { ...this.activeScene } : null,
       activeAudioLog: this.activeAudioLog,
       collectedLogsCount: collectedLogs,
@@ -3618,9 +3952,9 @@ export class NoForgivenessEngine {
       soulResonanceRatio: Math.max(0, Math.min(1, this.soulResonanceTimer / this.soulResonanceDuration)),
       resonanceAvailable: this.soul >= this.maxSoul && this.soulResonanceTimer <= 0,
       infernalEnergyReady: this.soul >= this.maxSoul,
-      infernalSoulsReady: this.soulsCollected >= NF_INFERNAL_SOUL_COST,
-      infernalReady: this.soul >= this.maxSoul && this.soulsCollected >= NF_INFERNAL_SOUL_COST,
-      infernalSoulCost: NF_INFERNAL_SOUL_COST,
+      infernalSoulsReady: this.soulsCollected >= (this.save.worldFlags?.hasAbyssalHorn ? ABYSSAL_HORN_RELIC.staffSoulCost : NF_INFERNAL_SOUL_COST),
+      infernalReady: this.soul >= this.maxSoul && this.soulsCollected >= (this.save.worldFlags?.hasAbyssalHorn ? ABYSSAL_HORN_RELIC.staffSoulCost : NF_INFERNAL_SOUL_COST),
+      infernalSoulCost: this.save.worldFlags?.hasAbyssalHorn ? ABYSSAL_HORN_RELIC.staffSoulCost : NF_INFERNAL_SOUL_COST,
       infernalEnergyCostPct: NF_INFERNAL_ENERGY_COST_PCT,
       canMend: this.soulsCollected >= NF_MEND_SOUL_COST && this.hp < this.maxHp,
       comboCount: this.comboCount,
@@ -3646,7 +3980,318 @@ export class NoForgivenessEngine {
         chests: this.chests.map((c) => ({ x: c.x, opened: c.opened })),
         secrets: (this.stage.secretRooms ?? []).map((sr) => ({ x: sr.x + sr.w / 2 })),
       },
+      inUnderground: this.ritualState.inUnderground,
+      undergroundTitle: this.ritualState.inUnderground && UNDERGROUND_ZONES[this.stage.id]
+        ? (lang === 'ar' ? UNDERGROUND_ZONES[this.stage.id]!.labelAr : UNDERGROUND_ZONES[this.stage.id]!.labelEn)
+        : null,
+      ritualPhase: this.ritualState.inUnderground && UNDERGROUND_ZONES[this.stage.id]?.hasRitual ? this.ritualState.phase : null,
+      hasAbyssalHorn: Boolean(this.save.worldFlags?.hasAbyssalHorn),
+      relicBanner:
+        this.relicBannerTimer > 0
+          ? {
+              title: lang === 'ar' ? ABYSSAL_HORN_RELIC.nameAr : ABYSSAL_HORN_RELIC.nameEn,
+              perk: lang === 'ar' ? ABYSSAL_HORN_RELIC.perkAr : ABYSSAL_HORN_RELIC.perkEn,
+              lore: lang === 'ar' ? ABYSSAL_HORN_RELIC.loreAr : ABYSSAL_HORN_RELIC.loreEn,
+            }
+          : null,
     });
+  }
+
+  private spawnDamageNumber(x: number, y: number, amount: number, crit: boolean): void {
+    if (this.damageNumbers.length >= 24) this.damageNumbers.shift();
+    this.damageNumbers.push({
+      x: x + (Math.random() - 0.5) * 16,
+      y,
+      vy: crit ? -96 : -68,
+      text: crit ? `${amount}!` : `${amount}`,
+      color: crit ? '#f7d57e' : '#f0e2d6',
+      life: 0.78,
+      maxLife: 0.78,
+      crit,
+    });
+  }
+
+  private drawDamageNumbers(ctx: CanvasRenderingContext2D): void {
+    if (this.damageNumbers.length === 0) return;
+    ctx.save();
+    ctx.textAlign = 'center';
+    for (const dn of this.damageNumbers) {
+      const a = Math.max(0, Math.min(1, dn.life / dn.maxLife));
+      ctx.globalAlpha = a;
+      ctx.font = dn.crit ? 'bold 20px "Cinzel", Georgia, serif' : 'bold 15px monospace';
+      ctx.fillStyle = '#080507';
+      ctx.fillText(dn.text, dn.x + 1.5, dn.y + 1.5);
+      ctx.fillStyle = dn.color;
+      ctx.fillText(dn.text, dn.x, dn.y);
+    }
+    ctx.restore();
+  }
+
+  /** Subtle diegetic stone trapdoor/archway leading down to selective underground chambers (NO quest marker!) */
+  private drawUndergroundEntrance(ctx: CanvasRenderingContext2D): void {
+    const ug = UNDERGROUND_ZONES[this.stage.id];
+    if (!ug) return;
+    const x = ug.entranceX;
+    const gy = ug.entranceY;
+    ctx.save();
+    // Carved gothic recessed arch
+    ctx.fillStyle = '#070609';
+    ctx.beginPath();
+    ctx.moveTo(x - 28, gy);
+    ctx.lineTo(x - 28, gy - 54);
+    ctx.quadraticCurveTo(x, gy - 92, x + 28, gy - 54);
+    ctx.lineTo(x + 28, gy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(138, 92, 68, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Subtle flicker of crimson candlelight spilling up from below
+    const pulse = 0.22 + Math.sin(this.time * 4.2) * 0.08;
+    const g = ctx.createRadialGradient(x, gy - 14, 4, x, gy - 26, 62);
+    g.addColorStop(0, ug.hasRitual ? `rgba(196, 36, 44, ${pulse})` : `rgba(196, 134, 62, ${pulse * 0.85})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 64, gy - 90, 128, 92);
+
+    // Cracked descending steps
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i === 0 ? '#1b171b' : '#110e12';
+      ctx.fillRect(x - 20 + i * 4, gy - 6 - i * 8, 40 - i * 8, 5);
+    }
+    ctx.restore();
+  }
+
+  /** Renders underground catacomb / ritual sanctum, animated stone door, cultists, Lucifer boss & relic drop */
+  private drawUndergroundWorld(
+    ctx: CanvasRenderingContext2D,
+    ug: NonNullable<(typeof UNDERGROUND_ZONES)[SecretStageId]>
+  ): void {
+    const gy = ug.groundY;
+    // Flagstone underground floor
+    const tileImg = this.sprites.groundTilesGothic;
+    if (tileImg && tileImg.complete && tileImg.naturalWidth > 0) {
+      const tw = 96;
+      for (let tx = 0; tx < ug.width; tx += tw) {
+        ctx.drawImage(tileImg, 0, 0, Math.min(256, tileImg.naturalWidth / 4), Math.min(256, tileImg.naturalHeight / 2), tx, gy, tw, 180);
+      }
+    } else {
+      ctx.fillStyle = '#121015';
+      ctx.fillRect(0, gy, ug.width, 180);
+    }
+    ctx.fillStyle = 'rgba(20, 12, 16, 0.52)';
+    ctx.fillRect(0, gy, ug.width, 180);
+
+    // Return gothic arched doorway with animated sliding stone slab
+    const ex = ug.exitX;
+    ctx.save();
+    ctx.fillStyle = '#070509';
+    ctx.beginPath();
+    ctx.moveTo(ex - 28, gy);
+    ctx.lineTo(ex - 28, gy - 54);
+    ctx.quadraticCurveTo(ex, gy - 102, ex + 28, gy - 54);
+    ctx.lineTo(ex + 28, gy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    const slabH = Math.round(92 * (1 - this.ritualState.doorOpenRatio));
+    if (slabH > 2) {
+      const slabGrad = ctx.createLinearGradient(ex - 28, gy - 90, ex + 28, gy);
+      slabGrad.addColorStop(0, '#3a343b');
+      slabGrad.addColorStop(1, '#1e1a20');
+      ctx.fillStyle = slabGrad;
+      ctx.fillRect(ex - 28, gy - 94, 56, slabH);
+    } else {
+      // Soft amber light filtering down from the surface entrance
+      const surfaceGlow = ctx.createLinearGradient(ex, gy - 88, ex, gy);
+      surfaceGlow.addColorStop(0, 'rgba(218, 174, 108, 0.24)');
+      surfaceGlow.addColorStop(1, 'rgba(218, 174, 108, 0.02)');
+      ctx.fillStyle = surfaceGlow;
+      ctx.fillRect(ex - 28, gy - 90, 56, 90);
+    }
+    ctx.restore();
+    // Carved stone voussoir arch frame
+    ctx.strokeStyle = 'rgba(138, 112, 86, 0.58)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(ex - 29, gy);
+    ctx.lineTo(ex - 29, gy - 54);
+    ctx.quadraticCurveTo(ex, gy - 104, ex + 29, gy - 54);
+    ctx.lineTo(ex + 29, gy);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(214, 182, 128, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ex - 25, gy);
+    ctx.lineTo(ex - 25, gy - 53);
+    ctx.quadraticCurveTo(ex, gy - 98, ex + 25, gy - 53);
+    ctx.lineTo(ex + 25, gy);
+    ctx.stroke();
+    ctx.restore();
+
+    if (!this.ritualState.lucifer.active && Math.abs(this.px + this.pw * 0.5 - ex) < 92) {
+      const prompt = this.settings.language === 'ar' ? '[E] صعود' : '[E] ASCEND';
+      ctx.save();
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(8, 6, 10, 0.84)';
+      ctx.fillRect(ex - 42, gy - 122, 84, 20);
+      ctx.strokeStyle = 'rgba(202, 158, 102, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ex - 42, gy - 122, 84, 20);
+      ctx.fillStyle = '#efe2c8';
+      ctx.fillText(prompt, ex, gy - 108);
+      ctx.restore();
+    }
+
+    if (!ug.hasRitual) {
+      // Quiet atmospheric catacomb lore brazier & faint ash wisps
+      const altarX = ug.width * 0.55;
+      const glow = ctx.createRadialGradient(altarX, gy - 28, 6, altarX, gy - 28, 130);
+      glow.addColorStop(0, 'rgba(220, 138, 64, 0.35)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(altarX - 130, gy - 150, 260, 160);
+      return;
+    }
+
+    const rs = this.ritualState;
+    const cx = rs.centerX;
+
+    // 1. Engraved glowing ritual pentagram on the sanctum floor
+    const pAlpha = rs.phase === 'completed_defeated' ? 0.14 : 0.24 + rs.intensity * 0.72;
+    const pRadius = 148 + (rs.phase === 'summoning' ? Math.sin(this.time * 18) * 14 : 0);
+    ctx.save();
+    ctx.translate(cx, gy - 2);
+    ctx.scale(1, 0.22);
+    ctx.strokeStyle = `rgba(224, 52, 56, ${pAlpha})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, pRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const ang = ((i * 2) % 5) * ((Math.PI * 2) / 5) - Math.PI / 2 + this.time * (0.18 + rs.intensity * 0.9);
+      const px = Math.cos(ang) * pRadius * 0.92;
+      const py = Math.sin(ang) * pRadius * 0.92;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Vertical summoning energy column during 15s culmination
+    if (rs.phase === 'summoning' || rs.intensity > 0.6) {
+      const beamAlpha = rs.phase === 'summoning' ? 0.48 : (rs.intensity - 0.6) * 0.65;
+      const bg = ctx.createLinearGradient(cx - 120, 0, cx + 120, 0);
+      bg.addColorStop(0, 'rgba(180, 18, 28, 0)');
+      bg.addColorStop(0.5, `rgba(228, 46, 52, ${beamAlpha})`);
+      bg.addColorStop(1, 'rgba(180, 18, 28, 0)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(cx - 120, 0, 240, gy);
+    }
+
+    // 2. Cultists rendered from crisp nf_ritual_cultists.png
+    const cultFrames = this.sprites.nfRitualCultists;
+    for (const c of rs.cultists) {
+      if (!c.alive) continue;
+      const fx = cx + c.offsetX;
+      const fy = gy + c.offsetY;
+      const frame = cultFrames[c.frame] ?? cultFrames[0];
+      if (frame && frame.w > 4) {
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.scale(c.facing, 1);
+        const h = 84;
+        const w = (frame.w / frame.h) * h;
+        ctx.drawImage(c.hitFlash > 0 && frame.flashCanvas ? frame.flashCanvas : frame.canvas, -w / 2, -h, w, h);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = c.hitFlash > 0 ? '#f0d8c8' : '#2a1c20';
+        ctx.fillRect(fx - 16, fy - 72, 32, 72);
+      }
+    }
+
+    // 3. Lucifer's active floor pentagram hazard telegraphs
+    const boss = rs.lucifer;
+    for (const hz of boss.pentagrams) {
+      const detonated = hz.timer >= hz.telegraphDuration;
+      ctx.save();
+      const warnPct = Math.min(1, hz.timer / hz.telegraphDuration);
+      ctx.fillStyle = detonated ? 'rgba(240, 56, 48, 0.52)' : `rgba(188, 28, 36, ${0.14 + warnPct * 0.22})`;
+      ctx.beginPath();
+      ctx.ellipse(hz.x, hz.y, hz.radius, hz.radius * 0.24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = detonated ? '#ff9d7a' : '#e04248';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      if (detonated) {
+        const col = ctx.createLinearGradient(hz.x - hz.radius * 0.7, 0, hz.x + hz.radius * 0.7, 0);
+        col.addColorStop(0, 'rgba(200,24,28,0)');
+        col.addColorStop(0.5, 'rgba(255,112,72,0.72)');
+        col.addColorStop(1, 'rgba(200,24,28,0)');
+        ctx.fillStyle = col;
+        ctx.fillRect(hz.x - hz.radius * 0.7, hz.y - 260, hz.radius * 1.4, 260);
+      }
+      ctx.restore();
+    }
+
+    // 4. Lucifer, The Goat of the Abyss (8 custom frames!)
+    if (boss.active && !boss.defeated) {
+      const lucFrames = this.sprites.nfLuciferBoss;
+      const frame = lucFrames[boss.spriteFrame] ?? lucFrames[1] ?? lucFrames[0];
+      ctx.save();
+      // Subtle dark abyssal aura beneath Lucifer
+      const aura = ctx.createRadialGradient(boss.x, boss.y - 78, 12, boss.x, boss.y - 78, 128);
+      aura.addColorStop(0, boss.phase === 3 ? 'rgba(220, 32, 38, 0.36)' : 'rgba(148, 18, 28, 0.26)');
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(boss.x - 130, boss.y - 210, 260, 220);
+
+      if (boss.move === 'death') {
+        ctx.globalAlpha = Math.max(0, 1 - boss.deathTimer / 1.55);
+      }
+      ctx.translate(boss.x, boss.y);
+      ctx.scale(boss.facing, 1);
+      if (frame && frame.w > 4) {
+        const h = 186;
+        const w = (frame.w / frame.h) * h;
+        const src = boss.hitFlash > 0 && frame.flashCanvas ? frame.flashCanvas : frame.canvas;
+        ctx.drawImage(src, -w / 2, -h, w, h);
+      } else {
+        ctx.fillStyle = boss.hitFlash > 0 ? '#f4e4d4' : '#3a1418';
+        ctx.fillRect(-38, -158, 76, 158);
+      }
+      ctx.restore();
+    }
+
+    // 5. Unique reward drop: Sigil of the Abyssal Horn
+    if (rs.relicDropped && !rs.relicCollected) {
+      const bob = Math.sin(this.time * 3.8) * 6;
+      const rx = rs.relicX;
+      const ry = rs.relicY + bob;
+      ctx.save();
+      const rg = ctx.createRadialGradient(rx, ry, 4, rx, ry, 48);
+      rg.addColorStop(0, 'rgba(232, 168, 86, 0.72)');
+      rg.addColorStop(0.55, 'rgba(186, 38, 42, 0.32)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 48, 0, Math.PI * 2);
+      ctx.fill();
+      const relicFrame = this.sprites.nfRelicAbyssalHorn;
+      if (relicFrame && relicFrame.w > 4) {
+        ctx.drawImage(relicFrame.canvas, rx - 26, ry - 26, 52, 52);
+      } else {
+        ctx.fillStyle = '#e6b872';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   public dispose(): void {

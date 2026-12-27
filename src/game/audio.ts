@@ -2123,6 +2123,115 @@ export class AudioSystem {
     });
   }
 
+  public playRitualPulse(intensity = 0.5): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const level = Math.max(0.02, Math.min(0.16, 0.04 + intensity * 0.11));
+    [65.41, 98.0, 123.47].forEach((freq, i) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const filt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq * (1 + intensity * 0.04), t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.94, t + 0.85);
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(220 + intensity * 380, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(level / (i + 1.15), t + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.92);
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(this.sfxGain);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(t);
+      osc.stop(t + 0.95);
+    });
+  }
+
+  public playStoneDoor(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(140, t);
+    lp.frequency.linearRampToValueAtTime(320, t + 0.35);
+    lp.frequency.exponentialRampToValueAtTime(95, t + 0.95);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.24, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.98);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(t, Math.random() * 0.5, 1.0);
+  }
+
+  public playLuciferRoar(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    this.duckMusic(true, 0.28);
+    window.setTimeout(() => this.duckMusic(false), 1150);
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(128, t);
+    sub.frequency.exponentialRampToValueAtTime(38, t + 1.05);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(520, t);
+    lp.frequency.exponentialRampToValueAtTime(110, t + 1.05);
+    sg.gain.setValueAtTime(0.001, t);
+    sg.gain.linearRampToValueAtTime(0.24, t + 0.07);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+    sub.connect(lp);
+    lp.connect(sg);
+    sg.connect(this.sfxGain);
+    if (this.reverbSend) sg.connect(this.reverbSend);
+    sub.start(t);
+    sub.stop(t + 1.2);
+
+    const n = this.ctx.createBufferSource();
+    n.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(420, t);
+    bp.frequency.exponentialRampToValueAtTime(180, t + 0.9);
+    bp.Q.value = 1.4;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, t);
+    ng.gain.linearRampToValueAtTime(0.18, t + 0.08);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+    n.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.sfxGain);
+    n.start(t, Math.random() * 0.4, 1.0);
+  }
+
+  public playRelicChime(): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    this.duckMusic(true, 0.32);
+    window.setTimeout(() => this.duckMusic(false), 1050);
+    [293.66, 440, 587.33, 659.25, 880].forEach((freq, i) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = i < 2 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, t + i * 0.08);
+      g.gain.setValueAtTime(0.0001, t + i * 0.08);
+      g.gain.linearRampToValueAtTime(0.095, t + i * 0.08 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.08 + 1.15);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(t + i * 0.08);
+      osc.stop(t + i * 0.08 + 1.2);
+    });
+  }
+
   public dispose(): void {
     if (this.musicSchedulerTimer !== null) {
       window.clearInterval(this.musicSchedulerTimer);

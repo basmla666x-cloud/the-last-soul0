@@ -52,39 +52,140 @@ html[dir="ltr"] .font-display-auto {
   image-rendering: crisp-edges;
 }
 
-/* Custom subtle range input for settings */
+/* Handcrafted gothic metallic range slider with live track-fill & diamond thumb */
 input[type="range"].soul-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 3px;
-  background: rgba(212, 206, 194, 0.22);
-  border-radius: 2px;
+  height: 5px;
+  border-radius: 1px;
+  background: linear-gradient(
+    to right,
+    rgba(214, 185, 124, 0.88) 0%,
+    rgba(196, 132, 86, 0.9) var(--slider-pct, 50%),
+    rgba(40, 38, 44, 0.95) var(--slider-pct, 50%),
+    rgba(26, 25, 30, 0.98) 100%
+  );
+  border: 1px solid rgba(201, 185, 155, 0.28);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
   outline: none;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+html[dir="rtl"] input[type="range"].soul-slider {
+  background: linear-gradient(
+    to left,
+    rgba(214, 185, 124, 0.88) 0%,
+    rgba(196, 132, 86, 0.9) var(--slider-pct, 50%),
+    rgba(40, 38, 44, 0.95) var(--slider-pct, 50%),
+    rgba(26, 25, 30, 0.98) 100%
+  );
+}
+
+input[type="range"].soul-slider:hover:not(:disabled) {
+  border-color: rgba(226, 198, 138, 0.62);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 8px rgba(214, 185, 124, 0.2);
+}
+
+input[type="range"].soul-slider:active:not(:disabled) {
+  border-color: rgba(242, 214, 150, 0.9);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 12px rgba(214, 185, 124, 0.35);
+}
+
+input[type="range"].soul-slider:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 input[type="range"].soul-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: #dfdace;
-  border: 1px solid #08090c;
-  cursor: pointer;
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  width: 13px;
+  height: 13px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #f5e6c4 0%, #c8a86b 65%, #7c6036 100%);
+  border: 1px solid #09080b;
+  box-shadow: 0 0 0 1px rgba(226, 198, 138, 0.5), 0 2px 6px rgba(0, 0, 0, 0.82);
+  cursor: grab;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 120ms ease;
 }
 
-input[type="range"].soul-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
+input[type="range"].soul-slider:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: rotate(45deg) scale(1.18);
+  box-shadow: 0 0 0 1px rgba(245, 224, 168, 0.85), 0 0 10px rgba(226, 190, 118, 0.5);
+}
+
+input[type="range"].soul-slider:active:not(:disabled)::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: rotate(45deg) scale(1.26);
+  box-shadow: 0 0 0 2px rgba(245, 224, 168, 0.9), 0 0 14px rgba(214, 162, 86, 0.65);
 }
 
 input[type="range"].soul-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: #dfdace;
-  border: 1px solid #08090c;
-  cursor: pointer;
+  width: 13px;
+  height: 13px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #f5e6c4 0%, #c8a86b 65%, #7c6036 100%);
+  border: 1px solid #09080b;
+  box-shadow: 0 0 0 1px rgba(226, 198, 138, 0.5), 0 2px 6px rgba(0, 0, 0, 0.82);
+  cursor: grab;
+}
+
+/* Engraved gothic buttons */
+.soul-btn {
+  position: relative;
+  border: 1px solid rgba(201, 185, 155, 0.28);
+  background: linear-gradient(180deg, rgba(24, 24, 30, 0.94) 0%, rgba(12, 13, 18, 0.96) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.08), 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+}
+
+.soul-btn:not(:disabled):hover {
+  border-color: rgba(226, 198, 138, 0.66);
+  background: linear-gradient(180deg, rgba(36, 33, 38, 0.96) 0%, rgba(18, 17, 22, 0.98) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.14), 0 0 14px rgba(201, 185, 155, 0.16);
+}
+
+.soul-btn:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.72);
+}
+
+.soul-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.soul-btn-primary {
+  border-color: rgba(232, 204, 146, 0.82);
+  background: linear-gradient(180deg, #e5dac2 0%, #c8b691 100%);
+  color: #100e0c;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 240, 0.65), 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
+.soul-btn-primary:not(:disabled):hover {
+  background: linear-gradient(180deg, #f5ecd8 0%, #d8c6a0 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 240, 0.8), 0 0 18px rgba(226, 196, 132, 0.32);
+}
+
+@keyframes nfFissurePulse {
+  0%, 100% { opacity: 0.82; filter: brightness(0.95); }
+  50% { opacity: 1; filter: brightness(1.25); }
+}
+
+.nf-fissure-pulse {
+  animation: nfFissurePulse 2.8s ease-in-out infinite;
+}
+
+@keyframes nfRecPulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(220, 48, 52, 0.72); }
+  50% { opacity: 0.55; box-shadow: 0 0 0 7px rgba(220, 48, 52, 0); }
+}
+
+.nf-rec-pulse {
+  animation: nfRecPulse 1.2s ease-in-out infinite;
 }
 
 @keyframes subtleFadeIn {
@@ -512,13 +613,17 @@ html[dir="rtl"] .title-menu-btn:not(:disabled):focus-visible {
   .nf-rgb-echo,
   .nf-blood-glitch,
   .nf-black-fracture,
-  .nf-crt-slice {
+  .nf-crt-slice,
+  .nf-fissure-pulse,
+  .nf-rec-pulse {
     animation: none;
   }
   .title-menu-btn,
   .title-menu-btn::before,
   .title-menu-btn .menu-diamond,
-  .soul-frame {
+  .soul-frame,
+  .soul-btn,
+  input[type="range"].soul-slider {
     transition: none;
   }
 }

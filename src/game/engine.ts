@@ -5289,7 +5289,7 @@ export class GameEngine {
 
     // Ending cinematic overlays
     if (this.mode === 'ending' && (this.endingStage === 'white' || this.endingStage === 'eye' || this.endingStage === 'quote' || this.endingStage === 'title')) {
-      ctx.fillStyle = this.endingStage === 'eye' ? '#07080b' : '#f4f6f8';
+      ctx.fillStyle = this.endingStage === 'white' ? '#121014' : '#040306';
       ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
       if (this.endingStage === 'eye') {
         const open = Math.sin(Math.min(Math.PI, (this.endingTimer / 3.4) * Math.PI));

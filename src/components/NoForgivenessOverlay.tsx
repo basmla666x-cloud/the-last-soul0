@@ -7,7 +7,7 @@ import {
   validateSecretPassword,
 } from '../game/noForgiveness/secretCode';
 import { NF_POST_ENDING_GATE } from '../game/noForgiveness/story';
-import { DEMONIC_EYE_SHEET_URL, getSpritePack } from '../game/spriteImages';
+import { DEMONIC_EYE_SHEET_URL, NF_TRANSITION_PASSAGE_BG_URL, getSpritePack } from '../game/spriteImages';
 import type { Language } from '../game/types';
 
 const KEYPAD_BG_URL = '/src/assets/images/nf_keypad_bg_1797980866135.jpg';
@@ -91,12 +91,15 @@ function stripOuterBlackBackdrop(img: HTMLImageElement): string | null {
 
 export const PostEndingGateModal: React.FC<{
   lang: Language;
+  initialStep?: 'eye_glitch' | 'choice';
   onStayIllusion: () => void;
   onUnlockedEnter: () => void;
   onEnterWayBack?: () => void;
-}> = ({ lang, onStayIllusion, onUnlockedEnter, onEnterWayBack }) => {
+}> = ({ lang, initialStep = 'eye_glitch', onStayIllusion, onUnlockedEnter, onEnterWayBack }) => {
   const isRtl = lang === 'ar';
-  const [step, setStep] = useState<'eye_glitch' | 'choice' | 'keypad' | 'accepted'>('eye_glitch');
+  const [step, setStep] = useState<'eye_glitch' | 'choice' | 'keypad' | 'accepted'>(initialStep);
+  const [hoveredRealm, setHoveredRealm] = useState<'none' | 'wayback' | 'truth' | 'stay'>('none');
+  const [passageBgFailed, setPassageBgFailed] = useState(false);
   const [glitchPhaseIdx, setGlitchPhaseIdx] = useState(0);
   const [canSkipEye, setCanSkipEye] = useState(false);
   const [eyeImgFailed, setEyeImgFailed] = useState(false);
@@ -146,7 +149,7 @@ export const PostEndingGateModal: React.FC<{
     };
   }, []);
 
-  const playLockTone = (kind: 'key' | 'error' | 'unlock') => {
+  const playLockTone = (kind: 'key' | 'error' | 'unlock' | 'hover' | 'enter') => {
     try {
       const ua = (navigator as unknown as { userActivation?: { hasBeenActive: boolean } }).userActivation;
       if (ua && !ua.hasBeenActive) return;
@@ -180,6 +183,22 @@ export const PostEndingGateModal: React.FC<{
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
         osc.start(now);
         osc.stop(now + 0.25);
+      } else if (kind === 'hover') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+        gain.gain.setValueAtTime(0.032, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      } else if (kind === 'enter') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.42);
+        gain.gain.setValueAtTime(0.085, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+        osc.start(now);
+        osc.stop(now + 0.48);
       } else {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(220, now);
@@ -686,75 +705,213 @@ export const PostEndingGateModal: React.FC<{
     );
   }
 
-  // Choice screen: altered faces of Mother / Beloved / Kareem over dimmed vault chamber
+  // Split-World Passage Selection Screen: Part I Dawn vs Part II Abyss
+  const fissureShift =
+    hoveredRealm === 'wayback' ? 'translateX(6%)' : hoveredRealm === 'truth' ? 'translateX(-6%)' : 'translateX(0%)';
+  const leftDim = hoveredRealm === 'truth' ? 'opacity-72' : hoveredRealm === 'wayback' ? 'opacity-20' : 'opacity-42';
+  const rightDim = hoveredRealm === 'wayback' ? 'opacity-72' : hoveredRealm === 'truth' ? 'opacity-18' : 'opacity-42';
+
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
       data-testid="nf-post-ending-choice"
-      className="fixed inset-0 z-[90] bg-[#060507] flex flex-col items-center justify-center p-6 text-center select-none overflow-hidden"
+      className="fixed inset-0 z-[90] bg-[#040306] flex flex-col items-center justify-center p-4 sm:p-8 text-center select-none overflow-hidden"
     >
-      {renderVaultBackdrop('bg-[#050407]/72', true)}
+      {/* Full-bleed split-world passage backdrop */}
+      {!passageBgFailed ? (
+        <img
+          src={NF_TRANSITION_PASSAGE_BG_URL}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          onError={() => setPassageBgFailed(true)}
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center game-canvas-pixel transition-transform duration-700 ease-out"
+          style={{
+            transform:
+              hoveredRealm === 'wayback'
+                ? 'scale(1.04) translateX(1.2%)'
+                : hoveredRealm === 'truth'
+                ? 'scale(1.04) translateX(-1.2%)'
+                : 'scale(1.01)',
+          }}
+        />
+      ) : (
+        renderVaultBackdrop('bg-[#050407]/72', true)
+      )}
 
-      <div className="relative z-10 flex flex-col items-center">
-        {/* Subtle altered portrait strip */}
-        <div className="flex items-center justify-center gap-6 sm:gap-10 mb-8 opacity-85">
+      {/* Atmospheric side weighting overlays */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[#0a0705] via-[#120c08]/80 to-transparent transition-opacity duration-500 ${leftDim}`}
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-[#090204] via-[#1a0509]/82 to-transparent transition-opacity duration-500 ${rightDim}`}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.12)_0%,rgba(4,3,6,0.78)_76%,rgba(2,1,4,0.96)_100%)]"
+      />
+
+      {/* Animated center dimensional energy fissure */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 transition-transform duration-500 nf-fissure-pulse"
+        style={{
+          transform: `translateX(-50%) ${fissureShift}`,
+          background:
+            'linear-gradient(180deg, transparent 0%, rgba(214,185,124,0.55) 28%, rgba(255,96,96,0.92) 52%, rgba(168,26,38,0.68) 76%, transparent 100%)',
+          boxShadow: '0 0 28px rgba(196,48,54,0.72), 0 0 64px rgba(214,185,124,0.28)',
+        }}
+      />
+
+      {/* Drifting embers across both realms */}
+      {AMBIENT_MOTES.map((m, idx) => (
+        <span
+          key={idx}
+          aria-hidden="true"
+          className="title-ember"
+          style={{
+            left: m.left,
+            bottom: m.bottom,
+            width: m.size,
+            height: m.size,
+            animationDelay: m.delay,
+            animationDuration: m.dur,
+            background:
+              idx % 2 === 0
+                ? 'radial-gradient(circle, rgba(226,192,126,0.88) 0%, rgba(168,118,46,0) 74%)'
+                : 'radial-gradient(circle, rgba(224,72,72,0.88) 0%, rgba(132,20,24,0) 74%)',
+          }}
+        />
+      ))}
+
+      <div className="relative z-10 w-full max-w-5xl flex flex-col items-center animate-subtle-in">
+        {/* Compact character portrait crest */}
+        <div className="flex items-center justify-center gap-4 sm:gap-7 mb-5">
           {sprites.motherPortraitUrl && (
             <img
               src={sprites.motherPortraitUrl}
               alt=""
-              className="w-16 h-16 sm:w-20 sm:h-20 object-contain grayscale contrast-125 border border-[#8e3a3a]/35 bg-[#0d0c10]/90 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.65)]"
-              style={{ filter: 'grayscale(100%) contrast(140%) brightness(0.75) hue-rotate(-20deg)' }}
+              className="w-12 h-12 sm:w-14 sm:h-14 object-contain grayscale contrast-125 border border-[#c9b99b]/40 bg-[#120e0b]/85 p-1 shadow-[0_8px_18px_rgba(0,0,0,0.72)]"
             />
           )}
           {sprites.heroPortraitUrl && (
             <img
               src={sprites.heroPortraitUrl}
               alt=""
-              className="w-20 h-20 sm:w-24 sm:h-24 object-contain border border-[#b44848]/75 bg-[#1a1316]/90 p-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.8)]"
-              style={{ filter: 'grayscale(55%) contrast(135%) brightness(1.18)' }}
+              className="w-16 h-16 sm:w-20 sm:h-20 object-contain border-2 border-[#a83a3a]/85 bg-[#160b0e]/92 p-1 shadow-[0_12px_28px_rgba(0,0,0,0.88),0_0_20px_rgba(168,58,58,0.28)]"
             />
           )}
           {sprites.lovePortraitUrl && (
             <img
               src={sprites.lovePortraitUrl}
               alt=""
-              className="w-16 h-16 sm:w-20 sm:h-20 object-contain grayscale contrast-125 border border-[#8e3a3a]/35 bg-[#0d0c10]/90 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.65)]"
-              style={{ filter: 'grayscale(100%) contrast(140%) brightness(0.75)' }}
+              className="w-12 h-12 sm:w-14 sm:h-14 object-contain grayscale contrast-125 border border-[#9e3c42]/45 bg-[#11080a]/85 p-1 shadow-[0_8px_18px_rgba(0,0,0,0.72)]"
             />
           )}
         </div>
 
-        <p className="max-w-xl text-base sm:text-xl text-[#ebe5d9] leading-relaxed mb-10 font-light drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+        <h2
+          className="font-display-auto text-lg sm:text-2xl font-medium tracking-[0.12em] text-[#f4ecde] mb-2"
+          style={{ textShadow: '0 2px 14px rgba(0,0,0,0.98), 0 0 6px rgba(0,0,0,0.95)' }}
+        >
+          {isRtl ? 'مفترق العوالم' : 'THRESHOLD OF REALMS'}
+        </h2>
+        <p
+          className="max-w-xl px-3 py-1 text-sm sm:text-base text-[#ebe3d4] leading-relaxed mb-7 font-light bg-[#070508]/55 rounded-sm backdrop-blur-[2px]"
+          style={{ textShadow: '0 2px 12px rgba(0,0,0,0.98)' }}
+        >
           {isRtl ? NF_POST_ENDING_GATE.promptAr : NF_POST_ENDING_GATE.promptEn}
         </p>
 
-        <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3.5">
+        {/* Two distinct world cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8 w-full max-w-3xl mb-6">
           {onEnterWayBack && (
             <button
               type="button"
               data-testid="nf-enter-wayback-btn"
-              onClick={onEnterWayBack}
-              className="px-7 py-3 text-sm tracking-[0.08em] border border-[#d6b97c]/75 bg-[#2a2114]/92 text-[#fff0c8] hover:bg-[#3d301d] focus-visible:outline-2 focus-visible:outline-[#c9b99b] focus-visible:outline-offset-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_0_20px_rgba(214,185,124,0.16)]"
+              onMouseEnter={() => {
+                setHoveredRealm('wayback');
+                playLockTone('hover');
+              }}
+              onMouseLeave={() => setHoveredRealm('none')}
+              onFocus={() => setHoveredRealm('wayback')}
+              onClick={() => {
+                playLockTone('enter');
+                onEnterWayBack();
+              }}
+              className={`group relative overflow-hidden p-5 sm:p-6 text-start transition-all duration-300 cursor-pointer border backdrop-blur-sm active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-[#e2c27f] focus-visible:outline-offset-2 ${
+                hoveredRealm === 'wayback'
+                  ? 'border-[#e4c47d] bg-[#21190f]/86 shadow-[0_0_32px_rgba(214,185,124,0.28),inset_0_1px_0_rgba(255,240,196,0.22)] -translate-y-0.5'
+                  : 'border-[#c9a968]/45 bg-[#14100b]/74 shadow-[0_12px_28px_rgba(0,0,0,0.68)]'
+              }`}
             >
-              {isRtl ? 'الفصل الثاني · طريق العودة' : 'Part II · The Way Back'}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none block h-[2px] w-12 mb-3 bg-gradient-to-r from-[#e2c27f] to-transparent transition-all duration-300 group-hover:w-20"
+              />
+              <span className="block font-display-auto text-base sm:text-lg font-semibold text-[#fff1cc] tracking-[0.06em] mb-1.5">
+                {isRtl ? 'الفصل الثاني · طريق العودة' : 'Part II · The Way Back'}
+              </span>
+              <span className="block text-xs sm:text-sm text-[#d9ccb2]/88 leading-relaxed">
+                {isRtl
+                  ? 'اعبر الفجر الرمادي وأتمم رحلة الذكريات نحو القاعة الصامتة.'
+                  : 'Step into the fading ash dawn and walk the echoes back toward the quiet hall.'}
+              </span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={onStayIllusion}
-            className="px-7 py-3 text-sm tracking-[0.08em] border border-[#dad4c8]/35 bg-[#0b0a0d]/65 text-[#d4cec4] hover:bg-[#1a1a20] focus-visible:outline-2 focus-visible:outline-[#c9b99b] focus-visible:outline-offset-2 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            {isRtl ? NF_POST_ENDING_GATE.stayIllusionAr : NF_POST_ENDING_GATE.stayIllusionEn}
-          </button>
+
           <button
             type="button"
             data-testid="nf-wake-truth-btn"
-            onClick={() => setStep('keypad')}
-            className="px-7 py-3 text-sm tracking-[0.08em] border border-[#a83a3a] bg-[#2a1012]/90 text-[#f5efe4] hover:bg-[#44161a] focus-visible:outline-2 focus-visible:outline-[#c9b99b] focus-visible:outline-offset-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_0_18px_rgba(168,58,58,0.22)]"
+            onMouseEnter={() => {
+              setHoveredRealm('truth');
+              playLockTone('hover');
+            }}
+            onMouseLeave={() => setHoveredRealm('none')}
+            onFocus={() => setHoveredRealm('truth')}
+            onClick={() => {
+              playLockTone('enter');
+              setStep('keypad');
+            }}
+            className={`group relative overflow-hidden p-5 sm:p-6 text-start transition-all duration-300 cursor-pointer border backdrop-blur-sm active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-[#d44e4e] focus-visible:outline-offset-2 ${
+              hoveredRealm === 'truth'
+                ? 'border-[#cf4545] bg-[#240b0e]/88 shadow-[0_0_36px_rgba(186,44,44,0.38),inset_0_1px_0_rgba(255,150,150,0.18)] -translate-y-0.5'
+                : 'border-[#9e3539]/55 bg-[#16080a]/78 shadow-[0_12px_28px_rgba(0,0,0,0.72)]'
+            }`}
           >
-            {isRtl ? NF_POST_ENDING_GATE.wakeTruthAr : NF_POST_ENDING_GATE.wakeTruthEn}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none block h-[2px] w-12 mb-3 bg-gradient-to-r from-[#cf4545] to-transparent transition-all duration-300 group-hover:w-20"
+            />
+            <span className="block font-display-auto text-base sm:text-lg font-semibold text-[#f8d8d4] tracking-[0.06em] mb-1.5">
+              {isRtl ? NF_POST_ENDING_GATE.wakeTruthAr : NF_POST_ENDING_GATE.wakeTruthEn}
+            </span>
+            <span className="block text-xs sm:text-sm text-[#d6b6b4]/86 leading-relaxed">
+              {isRtl
+                ? 'اكسر الختم الثُماني وانزل إلى الهاوية القرمزية حيث لا غفران.'
+                : 'Break the eight-digit seal and descend into the crimson abyss where nothing is forgiven.'}
+            </span>
           </button>
         </div>
+
+        {/* Quiet third path: stay inside the illusion */}
+        <button
+          type="button"
+          onMouseEnter={() => {
+            setHoveredRealm('stay');
+            playLockTone('hover');
+          }}
+          onMouseLeave={() => setHoveredRealm('none')}
+          onClick={() => {
+            playLockTone('key');
+            onStayIllusion();
+          }}
+          className="soul-btn px-7 py-2.5 text-xs sm:text-sm tracking-[0.1em] border-[#dad4c8]/30 bg-[#0b0a0d]/72 text-[#d4cec4] hover:border-[#c9b99b]/65 hover:text-[#f5efe4] cursor-pointer whitespace-nowrap"
+        >
+          {isRtl ? NF_POST_ENDING_GATE.stayIllusionAr : NF_POST_ENDING_GATE.stayIllusionEn}
+        </button>
       </div>
     </div>
   );

@@ -158,6 +158,7 @@ export interface GameSettings {
   showTouchControls?: 'auto' | 'on' | 'off';
   touchLayout?: TouchLayout;
   uiScale?: Partial<Record<'utilityButtons' | 'bagButton' | 'portrait' | 'healthBar' | 'soulEnergyBar' | 'weaponsBar' | 'soulsCounter' | 'hudExtras' | 'toastBox' | 'memoryPopup' | 'dialogueBox', number>>;
+  brightness?: number;
 }
 
 export interface Rect {

@@ -87,7 +87,7 @@ export default function App() {
   const [subModal, setSubModal] = useState<SubModal>('none');
   const [nfMode, setNfMode] = useState<'off' | 'gate' | 'playing'>(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('nf_chapter') === '1') return 'playing';
+    if (params.get('nf_chapter') === '1' || params.get('nf_ritual') === '1') return 'playing';
     if (params.get('nf_gate') === '1') return 'gate';
     return 'off';
   });
@@ -95,8 +95,17 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     return params.get('nf_chapter') === '1' || isNoForgivenessUnlocked();
   });
-  const [nfInitialStage, setNfInitialStage] = useState<SecretStageId | undefined>(undefined);
+  const [nfInitialStage, setNfInitialStage] = useState<SecretStageId | undefined>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('nf_ritual') === '1') return 'nf_no_forgiveness';
+    return undefined;
+  });
+  const [gateInitialStep, setGateInitialStep] = useState<'eye_glitch' | 'choice'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('nf_gate') === '1' ? 'eye_glitch' : 'choice';
+  });
   const [stayedInIllusion, setStayedInIllusion] = useState(false);
+  const hasEnteredGateRef = useRef(false);
   const [pendingNewSlot, setPendingNewSlot] = useState<number>(0);
   const [wayBackMode, setWayBackMode] = useState<'off' | 'playing' | 'museum'>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -119,16 +128,25 @@ export default function App() {
     }
   }, [hud.mode]);
 
-  // Post-ending glitch prompt triggers subtly after original ending title settles
+  // Post-ending passage prompt triggers ONCE per ending run, jumping straight to choice (eye already played in Part I)
   useEffect(() => {
-    if (hud.mode === 'ending' && hud.endingPhase?.stage === 'title' && !stayedInIllusion && nfMode === 'off') {
+    if (
+      hud.mode === 'ending' &&
+      hud.endingPhase?.stage === 'title' &&
+      !stayedInIllusion &&
+      nfMode === 'off' &&
+      !hasEnteredGateRef.current
+    ) {
       const t = window.setTimeout(() => {
+        hasEnteredGateRef.current = true;
+        setGateInitialStep('choice');
         setNfMode('gate');
       }, 2200);
       return () => window.clearTimeout(t);
     }
-    if (hud.mode !== 'ending' && stayedInIllusion) {
-      setStayedInIllusion(false);
+    if (hud.mode !== 'ending') {
+      if (stayedInIllusion) setStayedInIllusion(false);
+      hasEnteredGateRef.current = false;
     }
   }, [hud.mode, hud.endingPhase?.stage, stayedInIllusion, nfMode]);
 
@@ -138,9 +156,8 @@ export default function App() {
     document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
   }, [settings.language]);
 
-  // Mount isolated 60fps GameEngine only when NOT inside the secret NO FORGIVENESS chapter
+  // Mount isolated 60fps GameEngine ONCE so transitions to/from the gate never reset to Main Menu
   useEffect(() => {
-    if (nfMode === 'playing' || wayBackMode !== 'off') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const engine = new GameEngine(canvas, loadSettings(), (snapshot) => {
@@ -150,12 +167,17 @@ export default function App() {
       setSubModal((prev) => (prev === 'bag' ? 'none' : 'bag'));
     };
     engineRef.current = engine;
+    const isInitiallySuspended = wayBackMode !== 'off' || nfMode === 'playing';
+    if (isInitiallySuspended) {
+      engine.setSuspended(true);
+    }
     return () => {
       engine.onBagToggle = null;
       engine.dispose();
       engineRef.current = null;
     };
-  }, [nfMode, wayBackMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     engineRef.current?.setBagOpen(subModal === 'bag');
@@ -248,7 +270,14 @@ export default function App() {
   const ui = UI_STRINGS[settings.language];
 
   return (
-    <main className="relative w-full h-full overflow-hidden bg-[#08090c]">
+    <main
+      className="relative w-full h-full overflow-hidden bg-[#08090c]"
+      style={
+        settings.brightness !== undefined && Math.abs(settings.brightness - 1) > 0.005
+          ? { filter: `brightness(${Math.max(0.65, Math.min(1.35, settings.brightness))})` }
+          : undefined
+      }
+    >
       {/* Isolated Canvas2D game surface */}
       <canvas
         ref={canvasRef}
@@ -533,6 +562,7 @@ export default function App() {
       {nfMode === 'gate' && (
         <PostEndingGateModal
           lang={settings.language}
+          initialStep={gateInitialStep}
           onStayIllusion={() => {
             setStayedInIllusion(true);
             setNfMode('off');

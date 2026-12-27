@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Headphones, Pause, Play, RotateCcw, SkipBack, Volume2, VolumeX, X } from 'lucide-react';
+import { Headphones, Mic, Pause, Play, RotateCcw, SkipBack, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { NF_SPEAKER_NAMES } from '../game/noForgiveness/story';
 import type { AudioLogDef } from '../game/noForgiveness/types';
 import type { Language } from '../game/types';
@@ -37,6 +37,13 @@ export const AudioTapePlayer: React.FC<AudioTapePlayerProps> = ({
   const [levels, setLevels] = useState<number[]>(() => Array.from({ length: 22 }, () => 0.12));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isStaticEnd, setIsStaticEnd] = useState(false);
+  const [isCompleted, setIsCompleted] = useState(false);
+  const [deckMode, setDeckMode] = useState<'idle' | 'recording' | 'processing' | 'playback' | 'completed' | 'error'>('idle');
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [memoUrl, setMemoUrl] = useState<string | null>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const memoChunksRef = useRef<Blob[]>([]);
+  const memoUrlRef = useRef<string | null>(null);
 
   const audioUrl = useMemo(() => `/audio/logs/${log.id}_${lang}.wav`, [log.id, lang]);
   const speakerMeta = NF_SPEAKER_NAMES[log.speaker];
@@ -157,6 +164,15 @@ export const AudioTapePlayer: React.FC<AudioTapePlayerProps> = ({
             Math.max(0.14, Math.min(0.9, 0.35 + Math.sin(t + i * 0.7) * 0.25))
           )
         );
+      } else if (deckMode === 'recording' || deckMode === 'processing') {
+        const t = performance.now() / (deckMode === 'recording' ? 95 : 180);
+        setLevels(
+          Array.from({ length: 22 }, (_, i) =>
+            deckMode === 'recording'
+              ? Math.max(0.18, Math.min(0.98, 0.42 + Math.sin(t + i * 0.9) * 0.34 + Math.cos(t * 1.4 - i * 0.5) * 0.18))
+              : Math.max(0.14, Math.min(0.6, 0.28 + Math.sin(t + i * 0.55) * 0.18))
+          )
+        );
       } else {
         setLevels((prev) => prev.map((v) => Math.max(0.1, v * 0.85)));
       }
@@ -164,7 +180,69 @@ export const AudioTapePlayer: React.FC<AudioTapePlayerProps> = ({
     };
     rafRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [isPlaying, muted]);
+  }, [isPlaying, muted, deckMode]);
+
+  // Recording timer & cleanup
+  useEffect(() => {
+    if (deckMode !== 'recording') return;
+    setRecordSeconds(0);
+    const id = window.setInterval(() => setRecordSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [deckMode]);
+
+  useEffect(() => {
+    return () => {
+      if (mediaRecRef.current && mediaRecRef.current.state !== 'inactive') {
+        try { mediaRecRef.current.stop(); } catch { /* ignore */ }
+      }
+      if (memoUrlRef.current) {
+        URL.revokeObjectURL(memoUrlRef.current);
+      }
+    };
+  }, []);
+
+  const toggleVoiceMemo = async () => {
+    if (deckMode === 'recording') {
+      setDeckMode('processing');
+      try {
+        mediaRecRef.current?.stop();
+      } catch {
+        setDeckMode('error');
+      }
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setLoadError(isRtl ? 'الميكروفون غير مدعوم في هذا المتصفح.' : 'Voice recording is unavailable in this browser.');
+      setDeckMode('error');
+      return;
+    }
+    try {
+      audioRef.current?.pause();
+      setIsPlaying(false);
+      setLoadError(null);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      memoChunksRef.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) memoChunksRef.current.push(ev.data);
+      };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(memoChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+        if (memoUrlRef.current) URL.revokeObjectURL(memoUrlRef.current);
+        const url = URL.createObjectURL(blob);
+        memoUrlRef.current = url;
+        setMemoUrl(url);
+        setDeckMode('completed');
+      };
+      mediaRecRef.current = rec;
+      rec.start();
+      setDeckMode('recording');
+    } catch {
+      setLoadError(isRtl ? 'تعذر الوصول إلى الميكروفون.' : 'Microphone access was denied.');
+      setDeckMode('error');
+    }
+  };
 
   // Auto-load and attempt autoplay when tape opens
   useEffect(() => {
@@ -313,10 +391,19 @@ export const AudioTapePlayer: React.FC<AudioTapePlayerProps> = ({
         preload="auto"
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
+        onPlay={() => {
+          setIsPlaying(true);
+          setIsCompleted(false);
+          setDeckMode('playback');
+        }}
+        onPause={() => {
+          setIsPlaying(false);
+          setDeckMode((prev) => (prev === 'recording' || prev === 'processing' || prev === 'error' || prev === 'completed' ? prev : 'idle'));
+        }}
         onEnded={() => {
           setIsPlaying(false);
+          setIsCompleted(true);
+          setDeckMode('completed');
           if (log.cutShort) {
             setIsStaticEnd(true);
             playDeckClick('static');
@@ -324,6 +411,7 @@ export const AudioTapePlayer: React.FC<AudioTapePlayerProps> = ({
         }}
         onError={() => {
           setIsPlaying(false);
+          setDeckMode('error');
           setLoadError(
             isRtl
               ? 'ملف الصوت غير متاح لهذا الشريط حاليًا.'
@@ -363,6 +451,50 @@ export const AudioTapePlayer: React.FC<AudioTapePlayerProps> = ({
                   {isRtl ? 'يعمل الآن' : 'Playing'}
                 </span>
               )}
+              <span
+                data-testid="nf-audio-deck-state"
+                className={`inline-flex items-center gap-1.5 ms-2 text-[10px] font-mono tracking-[0.14em] uppercase ${
+                  deckMode === 'recording'
+                    ? 'text-[#f06e6e]'
+                    : deckMode === 'processing'
+                    ? 'text-[#e6c47a]'
+                    : deckMode === 'playback'
+                    ? 'text-[#d9c298]'
+                    : deckMode === 'completed' || isCompleted
+                    ? 'text-[#a8cbb0]'
+                    : deckMode === 'error'
+                    ? 'text-[#e07272]'
+                    : 'text-[#8c847d]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block w-2 h-2 rounded-full ${
+                    deckMode === 'recording'
+                      ? 'bg-[#e0383e] nf-rec-pulse'
+                      : deckMode === 'processing'
+                      ? 'bg-[#d9b25c]'
+                      : deckMode === 'playback'
+                      ? 'bg-[#c9b27a]'
+                      : deckMode === 'completed' || isCompleted
+                      ? 'bg-[#73a982]'
+                      : deckMode === 'error'
+                      ? 'bg-[#c44545]'
+                      : 'bg-[#5c5652]'
+                  }`}
+                />
+                {deckMode === 'recording'
+                  ? `${isRtl ? 'تسجيل' : 'REC'} ${formatTime(recordSeconds)}`
+                  : deckMode === 'processing'
+                  ? isRtl ? 'معالجة' : 'PROCESSING'
+                  : deckMode === 'playback'
+                  ? isRtl ? 'تشغيل' : 'PLAYBACK'
+                  : deckMode === 'completed' || isCompleted
+                  ? isRtl ? 'مكتمل' : 'COMPLETED'
+                  : deckMode === 'error'
+                  ? isRtl ? 'خطأ' : 'ERROR'
+                  : isRtl ? 'جاهز' : 'IDLE'}
+              </span>
             </div>
           </div>
 
@@ -489,11 +621,33 @@ export const AudioTapePlayer: React.FC<AudioTapePlayerProps> = ({
               type="button"
               aria-label={isRtl ? 'إعادة من البداية' : 'Restart'}
               onClick={restart}
-              className="w-9 h-9 border border-[#6e605b]/55 bg-[#151215] hover:border-[#c9b99b] text-[#d6cec2] flex items-center justify-center cursor-pointer"
+              className="soul-btn w-9 h-9 text-[#d6cec2] flex items-center justify-center cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
+
+            <button
+              type="button"
+              data-testid="nf-audiolog-record-btn"
+              aria-label={deckMode === 'recording' ? (isRtl ? 'إيقاف التسجيل' : 'Stop note') : isRtl ? 'تسجيل ملاحظة صوتية' : 'Record voice note'}
+              onClick={() => void toggleVoiceMemo()}
+              className={`soul-btn px-3.5 h-9 flex items-center gap-1.5 text-[11px] tracking-[0.12em] uppercase cursor-pointer ${
+                deckMode === 'recording'
+                  ? 'border-[#d64548] bg-[#3a1216] text-[#ffdada]'
+                  : 'text-[#d6cec2]'
+              }`}
+            >
+              {deckMode === 'recording' ? <Square className="w-3.5 h-3.5 fill-current" /> : <Mic className="w-3.5 h-3.5" />}
+              <span>{deckMode === 'recording' ? (isRtl ? 'إيقاف' : 'Stop') : isRtl ? 'ملاحظة' : 'Note'}</span>
+            </button>
           </div>
+
+          {memoUrl && (
+            <div className="mt-3 pt-2.5 border-t border-[#564844]/45 flex items-center justify-between gap-2 text-[11px] text-[#c8c0b4]">
+              <span>{isRtl ? 'ملاحظتك الصوتية محفوظة للجلسة:' : 'Session voice note:'}</span>
+              <audio src={memoUrl} controls className="h-7 max-w-[200px]" />
+            </div>
+          )}
         </div>
 
         {/* Live Synced Transcript */}

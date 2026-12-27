@@ -146,6 +146,13 @@ export interface SpriteSheetPack {
   nfLuciferAcolyte: ExtractedFrame[];
   /** Part II Overhaul warped creatures (2x4, facing right): 0..3=wingedHorror (hoverA,hoverB,diveWindup,diveSlash), 4..7=boneCrawler (crawlA,crawlB,leapWindup,death) */
   nfWarpedCreatures: ExtractedFrame[];
+  /** Part II Expansion: lazy-loaded underground, ritual chamber, Lucifer boss, ritual cultists & Abyssal Horn relic */
+  nfUndergroundReady: boolean;
+  nfUndergroundCatacombBg?: HTMLImageElement;
+  nfRitualChamberBg?: HTMLImageElement;
+  nfLuciferBoss: ExtractedFrame[]; // 4x2: 0=emerge,1=idle,2=roar,3=walk,4=slamWindup,5=castPentagram,6=leapSlam,7=stagger
+  nfRitualCultists: ExtractedFrame[]; // 4x2: 0=chant,1=walkA,2=walkB,3=raiseArms,4=kneel,5=dagger,6=panic,7=flee
+  nfRelicAbyssalHorn?: ExtractedFrame;
 }
 
 export const LETTER_PARCHMENT_URL = '/src/assets/images/letter_parchment_bg_1797885310348.jpg';
@@ -163,6 +170,8 @@ export const STORYBOARD_SWAMP_ROAD_URL = '/src/assets/images/cutscene_frames_swa
 export const STORYBOARD_ROOFTOP_DAWN_URL = '/src/assets/images/cutscene_frames_rooftop_dawn_1797922314927.jpg';
 export const DEMONIC_EYE_SHEET_URL = '/src/assets/images/demonic_eye_sheet_1798291716432.jpg';
 export const CHAPTER2_GLITCH_BG_URL = '/src/assets/images/chapter2_glitch_bg_1798291718271.jpg';
+export const NF_TRANSITION_PASSAGE_BG_URL = '/src/assets/images/nf_transition_passage_bg_1798362179771.jpg';
+export const NF_RELIC_ABYSSAL_HORN_URL = '/src/assets/images/nf_relic_abyssal_horn.png';
 
 export const SPRITE_SHEET_URLS = {
   hero: '/src/assets/images/hero_spritesheet_1797883388360.jpg',
@@ -220,6 +229,12 @@ export const SPRITE_SHEET_URLS = {
   nfDemonicProps: '/src/assets/images/nf_demonic_props_final.png',
   nfLuciferAcolyte: '/src/assets/images/nf_lucifer_acolyte_final.png',
   nfWarpedCreatures: '/src/assets/images/nf_warped_creatures_final.png',
+  nfTransitionPassageBg: NF_TRANSITION_PASSAGE_BG_URL,
+  nfUndergroundCatacombBg: '/src/assets/images/nf_underground_catacomb_bg_1798362181046.jpg',
+  nfRitualChamberBg: '/src/assets/images/nf_ritual_chamber_bg_1798362182061.jpg',
+  nfLuciferBoss: '/src/assets/images/nf_lucifer_boss.png',
+  nfRitualCultists: '/src/assets/images/nf_ritual_cultists.png',
+  nfRelicAbyssalHorn: NF_RELIC_ABYSSAL_HORN_URL,
   luciferStaff: '/src/assets/images/lucifer_staff_sheet_1798277696418.jpg',
   heroCombatCombos: '/src/assets/images/hero_combat_combos_1798277696025.jpg',
   groundTilesNature: '/src/assets/images/ground_tiles_nature_1798277697727.jpg',
@@ -732,6 +747,9 @@ export function getSpritePack(): SpriteSheetPack {
       nfDemonicProps: [],
       nfLuciferAcolyte: [],
       nfWarpedCreatures: [],
+      nfUndergroundReady: false,
+      nfLuciferBoss: [],
+      nfRitualCultists: [],
     };
   }
 
@@ -1275,4 +1293,38 @@ export function getSpritePack(): SpriteSheetPack {
   }
 
   return cachedPack;
+}
+
+let nfUndergroundPromise: Promise<void> | null = null;
+
+/**
+ * Lazy/on-demand loader for heavy Part II underground, ritual sanctum, Lucifer boss,
+ * cultist sheet, and Abyssal Horn relic assets so initial Part I boot stays lean.
+ */
+export function ensureNoForgivenessAssetsLoaded(): Promise<void> {
+  const pack = getSpritePack();
+  if (pack.nfUndergroundReady) return Promise.resolve();
+  if (nfUndergroundPromise) return nfUndergroundPromise;
+
+  nfUndergroundPromise = (async () => {
+    const [catacombImg, ritualBgImg, luciferImg, cultistsImg, relicImg] = await Promise.all([
+      loadImage(SPRITE_SHEET_URLS.nfUndergroundCatacombBg, true),
+      loadImage(SPRITE_SHEET_URLS.nfRitualChamberBg, true),
+      loadImage(SPRITE_SHEET_URLS.nfLuciferBoss, true),
+      loadImage(SPRITE_SHEET_URLS.nfRitualCultists, true),
+      loadImage(SPRITE_SHEET_URLS.nfRelicAbyssalHorn),
+    ]);
+    if (catacombImg) pack.nfUndergroundCatacombBg = catacombImg;
+    if (ritualBgImg) pack.nfRitualChamberBg = ritualBgImg;
+    if (luciferImg) pack.nfLuciferBoss = slicePngSheet(luciferImg, 2, 4, true);
+    if (cultistsImg) pack.nfRitualCultists = slicePngSheet(cultistsImg, 2, 4, true);
+    if (relicImg) {
+      const sliced = slicePngSheet(relicImg, 1, 1, false);
+      pack.nfRelicAbyssalHorn = sliced[0];
+    }
+    pack.nfUndergroundReady = true;
+    notifyListeners();
+  })();
+
+  return nfUndergroundPromise;
 }

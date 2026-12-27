@@ -53,10 +53,8 @@ export const OverlayButton: React.FC<OverlayButtonProps> = ({
     data-start={dataStart ? 'true' : undefined}
     disabled={disabled}
     onClick={onClick}
-    className={`px-5 py-2.5 text-sm tracking-[0.08em] transition-colors whitespace-nowrap shrink-0 border cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-      primary
-        ? 'bg-[#dfdace] text-[#0c0e12] border-[#dfdace] hover:bg-[#f0ebe0]'
-        : 'bg-transparent text-[#dcd7cd] border-[#d6cfc2]/22 hover:border-[#d6cfc2]/55 hover:bg-[#1a1d24]/80'
+    className={`soul-btn px-5 py-2.5 text-sm tracking-[0.08em] whitespace-nowrap shrink-0 cursor-pointer ${
+      primary ? 'soul-btn-primary font-semibold' : 'text-[#dcd7cd]'
     }`}
   >
     {children}
@@ -671,7 +669,7 @@ export const SettingsModal: React.FC<{
           </div>
         </div>
 
-        {/* Audio Sliders */}
+        {/* Audio & Display Brightness Sliders */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
           {([
             ['masterVolume', ui.masterVolume],
@@ -679,25 +677,58 @@ export const SettingsModal: React.FC<{
             ['sfxVolume', ui.sfxVolume],
             ['ambientVolume', ui.ambientVolume],
             ['dialogueVolume', ui.dialogueVolume],
-          ] as const).map(([key, label]) => (
-            <label key={key} className="flex flex-col gap-1.5 text-xs text-[#b8b2a8]">
-              <div className="flex justify-between">
-                <span>{label}</span>
-                <span className="font-mono tabular-nums text-[#dfdace]">
-                  {Math.round(settings[key] * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={settings[key]}
-                onChange={(e) => setVol(key, parseFloat(e.target.value))}
-                className="soul-slider w-full"
-              />
-            </label>
-          ))}
+          ] as const).map(([key, label]) => {
+            const pct = Math.round(settings[key] * 100);
+            return (
+              <label key={key} className="flex flex-col gap-1.5 text-xs text-[#b8b2a8] group">
+                <div className="flex justify-between items-center">
+                  <span className="group-hover:text-[#ece5d8] transition-colors">{label}</span>
+                  <span className="font-mono tabular-nums text-[#e6cf9b] text-[11px]">
+                    {pct}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={settings[key]}
+                  onChange={(e) => setVol(key, parseFloat(e.target.value))}
+                  style={{ '--slider-pct': `${pct}%` } as React.CSSProperties}
+                  className="soul-slider w-full"
+                />
+              </label>
+            );
+          })}
+          {(() => {
+            const bright = settings.brightness ?? 1;
+            const bPct = Math.round(((bright - 0.65) / (1.35 - 0.65)) * 100);
+            return (
+              <label className="flex flex-col gap-1.5 text-xs text-[#b8b2a8] group">
+                <div className="flex justify-between items-center">
+                  <span className="group-hover:text-[#ece5d8] transition-colors">
+                    {settings.language === 'ar' ? 'السطوع' : 'Brightness'}
+                  </span>
+                  <span className="font-mono tabular-nums text-[#e6cf9b] text-[11px]">
+                    {Math.round(bright * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  data-testid="settings-brightness-slider"
+                  min={0.65}
+                  max={1.35}
+                  step={0.01}
+                  value={bright}
+                  onChange={(e) =>
+                    onChange({ ...settings, brightness: parseFloat(e.target.value) })
+                  }
+                  style={{ '--slider-pct': `${Math.max(0, Math.min(100, bPct))}%` } as React.CSSProperties}
+                  className="soul-slider w-full"
+                />
+              </label>
+            );
+          })()}
         </div>
 
         {/* Gameplay & Display toggles */}

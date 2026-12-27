@@ -54,7 +54,8 @@ export type NfBossId =
   | 'echo_denial'
   | 'echo_wrath'
   | 'echo_despair'
-  | 'the_final_judge';
+  | 'the_final_judge'
+  | 'lucifer_abyss';
 
 export interface SecretDigitDef {
   id: string;
@@ -447,4 +448,13 @@ export interface NfSnapshot {
     chests: Array<{ x: number; opened: boolean }>;
     secrets: Array<{ x: number }>;
   };
+  inUnderground?: boolean;
+  undergroundTitle?: string | null;
+  ritualPhase?: string | null;
+  hasAbyssalHorn?: boolean;
+  relicBanner?: {
+    title: string;
+    perk: string;
+    lore: string;
+  } | null;
 }
