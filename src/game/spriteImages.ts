@@ -137,6 +137,15 @@ export interface SpriteSheetPack {
   doorsAct2: ExtractedFrame[]; // 0=swamp, 1=fortress, 2=rooftop, 3=void
   nfBgHospital?: HTMLImageElement;
   nfBgCathedral?: HTMLImageElement;
+  nfBgNeighborhoodDrowned?: HTMLImageElement;
+  nfBgPrisonSchool?: HTMLImageElement;
+  nfBgFactoryForest?: HTMLImageElement;
+  /** Part II Overhaul gothic-demonic props (2x4): 0=saintStatue, 1=sacrificialAltar, 2=boneArch, 3=gibbetCage, 4=infernalGate, 5=ritualBrazier, 6=reliquaryShrine, 7=crimsonBanner */
+  nfDemonicProps: ExtractedFrame[];
+  /** Part II Overhaul Lucifer's Staff demonic acolyte (2x4, facing right): 0=idle, 1=patrol, 2=windup, 3=channel, 4=slamCast, 5=hurt, 6=knockback, 7=death */
+  nfLuciferAcolyte: ExtractedFrame[];
+  /** Part II Overhaul warped creatures (2x4, facing right): 0..3=wingedHorror (hoverA,hoverB,diveWindup,diveSlash), 4..7=boneCrawler (crawlA,crawlB,leapWindup,death) */
+  nfWarpedCreatures: ExtractedFrame[];
 }
 
 export const LETTER_PARCHMENT_URL = '/src/assets/images/letter_parchment_bg_1797885310348.jpg';
@@ -205,6 +214,12 @@ export const SPRITE_SHEET_URLS = {
   nfBossesSovereigns: '/src/assets/images/nf_bosses_sovereigns.png',
   nfBgHospital: '/src/assets/images/nf_bg_hospital_city_1797979390097.jpg',
   nfBgCathedral: '/src/assets/images/nf_bg_factory_cathedral_1797979390240.jpg',
+  nfBgNeighborhoodDrowned: '/src/assets/images/nf_bg_neighborhood_drowned_1798359135086.jpg',
+  nfBgPrisonSchool: '/src/assets/images/nf_bg_prison_school_1798359136197.jpg',
+  nfBgFactoryForest: '/src/assets/images/nf_bg_factory_forest_1798359137050.jpg',
+  nfDemonicProps: '/src/assets/images/nf_demonic_props_final.png',
+  nfLuciferAcolyte: '/src/assets/images/nf_lucifer_acolyte_final.png',
+  nfWarpedCreatures: '/src/assets/images/nf_warped_creatures_final.png',
   luciferStaff: '/src/assets/images/lucifer_staff_sheet_1798277696418.jpg',
   heroCombatCombos: '/src/assets/images/hero_combat_combos_1798277696025.jpg',
   groundTilesNature: '/src/assets/images/ground_tiles_nature_1798277697727.jpg',
@@ -714,6 +729,9 @@ export function getSpritePack(): SpriteSheetPack {
       nfEnemiesHeavy: [],
       nfBossesWardens: [],
       nfBossesSovereigns: [],
+      nfDemonicProps: [],
+      nfLuciferAcolyte: [],
+      nfWarpedCreatures: [],
     };
   }
 
@@ -1167,6 +1185,12 @@ export function getSpritePack(): SpriteSheetPack {
         nfBossSovereignsImg,
         nfBgHospImg,
         nfBgCathImg,
+        nfBgNbDrownedImg,
+        nfBgPrisonSchoolImg,
+        nfBgFactoryForestImg,
+        nfDemonicPropsImg,
+        nfLuciferAcolyteImg,
+        nfWarpedCreaturesImg,
       ] = await Promise.all([
         loadImage(SPRITE_SHEET_URLS.nfCharacters),
         loadImage(SPRITE_SHEET_URLS.nfCastAnim),
@@ -1178,6 +1202,12 @@ export function getSpritePack(): SpriteSheetPack {
         loadImage(SPRITE_SHEET_URLS.nfBossesSovereigns),
         loadImage(SPRITE_SHEET_URLS.nfBgHospital),
         loadImage(SPRITE_SHEET_URLS.nfBgCathedral),
+        loadImage(SPRITE_SHEET_URLS.nfBgNeighborhoodDrowned),
+        loadImage(SPRITE_SHEET_URLS.nfBgPrisonSchool),
+        loadImage(SPRITE_SHEET_URLS.nfBgFactoryForest),
+        loadImage(SPRITE_SHEET_URLS.nfDemonicProps, true),
+        loadImage(SPRITE_SHEET_URLS.nfLuciferAcolyte, true),
+        loadImage(SPRITE_SHEET_URLS.nfWarpedCreatures, true),
       ]);
       if (cachedPack) {
         if (nfCharImg) {
@@ -1223,8 +1253,20 @@ export function getSpritePack(): SpriteSheetPack {
         if (nfBossSovereignsImg) {
           cachedPack.nfBossesSovereigns = slicePngSheet(nfBossSovereignsImg, 2, 4, true);
         }
+        if (nfDemonicPropsImg) {
+          cachedPack.nfDemonicProps = slicePngSheet(nfDemonicPropsImg, 2, 4, false);
+        }
+        if (nfLuciferAcolyteImg) {
+          cachedPack.nfLuciferAcolyte = slicePngSheet(nfLuciferAcolyteImg, 2, 4, true);
+        }
+        if (nfWarpedCreaturesImg) {
+          cachedPack.nfWarpedCreatures = slicePngSheet(nfWarpedCreaturesImg, 2, 4, true);
+        }
         if (nfBgHospImg) cachedPack.nfBgHospital = nfBgHospImg;
         if (nfBgCathImg) cachedPack.nfBgCathedral = nfBgCathImg;
+        if (nfBgNbDrownedImg) cachedPack.nfBgNeighborhoodDrowned = nfBgNbDrownedImg;
+        if (nfBgPrisonSchoolImg) cachedPack.nfBgPrisonSchool = nfBgPrisonSchoolImg;
+        if (nfBgFactoryForestImg) cachedPack.nfBgFactoryForest = nfBgFactoryForestImg;
       }
 
       cachedPack.ready = true;

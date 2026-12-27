@@ -1,15 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Headphones, Lock, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
+import { Headphones, Lock, Pause, Play, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import { NoForgivenessEngine } from '../game/noForgiveness/engine';
 import { NF_STAGES_LIST } from '../game/noForgiveness/stages';
 import { NF_AUDIO_LOGS, NF_POST_ENDING_GATE, NF_SPEAKER_NAMES } from '../game/noForgiveness/story';
 import type { NfSnapshot, SecretStageId } from '../game/noForgiveness/types';
-import type { GameSettings, HudSnapshot } from '../game/types';
+import type { GameSettings, HudSnapshot, WeaponId } from '../game/types';
+import { UI_STRINGS } from '../game/localization';
+import { WEAPONS, WEAPON_ORDER } from '../game/weapons';
 import { AudioTapePlayer } from './AudioTapePlayer';
 import { MobileControls } from './MobileControls';
+import { SettingsModal } from './Overlays';
 import { UnifiedDialogueBox } from './UnifiedDialogueBox';
 import { getInputGlyphs } from '../game/systems/inputGlyphs';
-import { CHAPTER2_GLITCH_BG_URL } from '../game/spriteImages';
+import {
+  getEffectiveUiScale,
+  getHudTransformOrigin,
+  getUiScaleTransformStyle,
+  type UiElementKey,
+} from '../game/systems/uiScale';
+import {
+  CHAPTER2_GLITCH_BG_URL,
+  getSpritePack,
+  onSpritePackReady,
+} from '../game/spriteImages';
 
 const INITIAL_NF_SNAP: NfSnapshot = {
   phase: 'opening_black',
@@ -45,21 +58,76 @@ const INITIAL_NF_SNAP: NfSnapshot = {
   inputDevice: 'keyboard',
   counterReady: false,
   parryActive: false,
+  ghostHp: 100,
+  soul: 0,
+  maxSoul: 100,
+  soulPct: 0,
+  soulsCollected: 0,
+  unlockedWeapons: ['ashen_blade', 'mirror_shard', 'bell_hammer', 'lantern_scythe', 'lucifer_staff'],
+  activeWeaponId: 'ashen_blade',
+  soulResonanceActive: false,
+  soulResonanceRatio: 0,
+  resonanceAvailable: false,
+  infernalReady: false,
+  infernalEnergyReady: false,
+  infernalSoulsReady: false,
+  infernalSoulCost: 15,
+  infernalEnergyCostPct: 70,
+  canMend: false,
+  comboCount: 0,
+  comboRank: null,
+  stageMap: {
+    areaWidth: 3200,
+    playerX: 120,
+    exitX: 3000,
+    bossX: null,
+    logs: [],
+    chests: [],
+    secrets: [],
+  },
 };
 
 export const NoForgivenessView: React.FC<{
   settings: GameSettings;
   initialStageId?: SecretStageId;
+  onSettingsChange?: (next: GameSettings) => void;
   onExitToTitle: () => void;
   onToggleMute: () => void;
-}> = ({ settings, initialStageId, onExitToTitle, onToggleMute }) => {
+}> = ({ settings, initialStageId, onSettingsChange, onExitToTitle, onToggleMute }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<NoForgivenessEngine | null>(null);
   const [snap, setSnap] = useState<NfSnapshot>({ ...INITIAL_NF_SNAP, lang: settings.language });
   const [showStageSelect, setShowStageSelect] = useState(false);
   const [showTapeArchive, setShowTapeArchive] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined' ? { w: window.innerWidth, h: window.innerHeight } : { w: 1280, h: 720 }
+  );
+  const [weaponUrls, setWeaponUrls] = useState<Partial<Record<WeaponId, string>>>(
+    () => ({ ...getSpritePack().weaponIconUrls })
+  );
+  const [heroPortraitUrl, setHeroPortraitUrl] = useState<string | undefined>(
+    () => getSpritePack().heroPortraitUrl
+  );
 
   const isRtl = settings.language === 'ar';
+  const ui = UI_STRINGS[settings.language];
+  const sOf = (k: UiElementKey) => getEffectiveUiScale(k, settings.uiScale, viewport.w, viewport.h);
+  const startTop = getHudTransformOrigin('start', 'top', isRtl);
+  const endTop = getHudTransformOrigin('end', 'top', isRtl);
+
+  useEffect(() => {
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    return onSpritePackReady((pack) => {
+      setWeaponUrls({ ...pack.weaponIconUrls });
+      setHeroPortraitUrl(pack.heroPortraitUrl);
+    });
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -80,16 +148,22 @@ export const NoForgivenessView: React.FC<{
     engineRef.current?.applySettings(settings);
   }, [settings]);
 
-  // Adapt minimal HUD snapshot for MobileControls reuse (preserves user's custom touchLayout!)
+  const handleSettingsUpdate = (next: GameSettings) => {
+    engineRef.current?.applySettings(next);
+    onSettingsChange?.(next);
+  };
+
+  // Adapt HUD snapshot for MobileControls reuse (preserves user's custom touchLayout!)
   const mobileHudStub: HudSnapshot = {
-    mode: snap.phase === 'playing' ? 'playing' : 'paused',
+    mode: snap.phase === 'playing' && !showSettings && !showTapeArchive ? 'playing' : 'paused',
     areaId: 'woods',
     areaIndex: snap.stageIndex,
     hp: snap.hp,
     maxHp: snap.maxHp,
-    ghostHp: snap.hp,
-    soul: 0,
-    maxSoul: 100,
+    ghostHp: snap.ghostHp,
+    soul: snap.soul,
+    maxSoul: snap.maxSoul,
+    soulPct: snap.soulPct,
     objectiveKey: 'objectiveFindSoul',
     areaBannerText: null,
     areaBannerSub: null,
@@ -113,14 +187,25 @@ export const NoForgivenessView: React.FC<{
     toastText: null,
     soulPulseCooldown: 0,
     dashCooldown: 1,
-    unlockedWeapons: ['ashen_blade'],
-    activeWeaponId: 'ashen_blade',
+    unlockedWeapons: snap.unlockedWeapons,
+    activeWeaponId: snap.activeWeaponId,
     activePuzzleStatus: null,
     controllerConnected: snap.controllerConnected,
-    isPlayStationController: false,
-    soulsCollected: 0,
+    isPlayStationController: snap.inputDevice === 'ps',
+    soulsCollected: snap.soulsCollected,
     lanternBonusDamage: 0,
-    canMend: false,
+    canMend: snap.canMend,
+    soulResonanceActive: snap.soulResonanceActive,
+    soulResonanceRatio: snap.soulResonanceRatio,
+    resonanceAvailable: snap.resonanceAvailable,
+    infernalReady: snap.infernalReady,
+    infernalEnergyReady: snap.infernalEnergyReady,
+    infernalSoulsReady: snap.infernalSoulsReady,
+    infernalSoulCost: snap.infernalSoulCost,
+    infernalEnergyCostPct: snap.infernalEnergyCostPct,
+    comboCount: snap.comboCount,
+    comboRank: snap.comboRank,
+    parryActive: snap.parryActive,
     openedChests: [],
     encounteredEnemies: [],
     defeatedEnemyCounts: {},
@@ -135,6 +220,20 @@ export const NoForgivenessView: React.FC<{
     ? (isRtl ? activeLine.ar : activeLine.en)
     : '';
   const visibleText = snap.activeScene ? fullLineText.slice(0, Math.floor(snap.activeScene.charIndex)) : '';
+
+  const hpPct = Math.max(0, Math.min(100, (snap.hp / Math.max(1, snap.maxHp)) * 100));
+  const ghostPct = Math.max(0, Math.min(100, (snap.ghostHp / Math.max(1, snap.maxHp)) * 100));
+  const displaySoulPct = snap.soulPct ?? Math.round((snap.soul / Math.max(1, snap.maxSoul)) * 100);
+  const isStaff = snap.activeWeaponId === 'lucifer_staff';
+  const isPlayStation = snap.inputDevice === 'ps';
+  const resGlyph = snap.controllerConnected ? (isPlayStation ? 'R1+□' : 'R1+X') : 'R';
+  const infGlyph = snap.controllerConnected ? (isPlayStation ? 'R1+△' : 'R1+Y') : 'G';
+  const soulCost = snap.infernalSoulCost ?? 15;
+  const energyCostPct = snap.infernalEnergyCostPct ?? 70;
+  const energyReady = snap.infernalEnergyReady ?? displaySoulPct >= 100;
+  const soulsReady = snap.infernalSoulsReady ?? snap.soulsCollected >= soulCost;
+  const infReady = Boolean(snap.infernalReady);
+  const isResReady = Boolean(snap.resonanceAvailable);
 
   return (
     <div
@@ -229,58 +328,468 @@ export const NoForgivenessView: React.FC<{
         );
       })()}
 
-      {/* Minimal Dark-Grey / Muted-Red / Pale-White HUD (NO anger/regret meter!) */}
+      {/* Full Unified Part I HUD Parity with 11 Independent UI Scale Controls */}
       {(snap.phase === 'playing' || snap.phase === 'scene') && (
-        <div className="pointer-events-none fixed inset-x-0 top-0 p-4 sm:p-6 flex items-start justify-between">
-          <div className="flex flex-col gap-2">
-            <div className="w-40 sm:w-48 h-2 bg-[#141317]/90 border border-[#726b6e]/35 overflow-hidden">
-              <div
-                className="h-full bg-[#9a3636] transition-all duration-150"
-                style={{ width: `${Math.max(0, Math.min(100, (snap.hp / snap.maxHp) * 100))}%` }}
-              />
+        <div className="pointer-events-none fixed inset-x-0 top-0 p-2.5 lg:p-5 flex items-start justify-between gap-3">
+          {/* Start Cluster: Hero Bust Portrait + Vitality + Crimson Soul Energy + Souls + Weapons */}
+          <div className="flex items-start gap-2.5 lg:gap-3 drop-shadow-[0_2px_4px_rgba(0,0,0,0.92)]">
+            <div
+              data-testid="nf-hud-portrait-wrap"
+              style={getUiScaleTransformStyle(sOf('portrait'), startTop)}
+              className="relative w-12 h-12 lg:w-16 lg:h-16 shrink-0 flex items-end justify-center overflow-visible"
+            >
+              {heroPortraitUrl ? (
+                <img
+                  src={heroPortraitUrl}
+                  alt=""
+                  className="w-12 h-12 lg:w-16 lg:h-16 object-contain game-canvas-pixel"
+                  style={{
+                    transform: isRtl ? 'scaleX(-1)' : undefined,
+                    filter: snap.hp <= 25 ? 'drop-shadow(0 0 6px rgba(190,62,64,0.85))' : 'drop-shadow(0 2px 5px rgba(0,0,0,0.95))',
+                  }}
+                />
+              ) : (
+                <svg viewBox="0 0 24 24" className="w-9 h-9" aria-hidden="true">
+                  <path
+                    d="M9 3h6l-1 3h-4L9 3zm-2 4h10l1 9-3 4H9l-3-4 1-9z"
+                    fill="#1b1e26"
+                    stroke="#c9b99b"
+                    strokeWidth="1.2"
+                  />
+                  <rect x="9.5" y="9.5" width="5" height="6.5" rx="1" fill="#ecd29e" />
+                </svg>
+              )}
             </div>
-            <div className="flex items-center gap-3 text-[10px] tracking-[0.2em] text-[#b4aeb0]/75 uppercase">
-              <span>{snap.stageIndex} / 8 · {snap.stageTitle}</span>
-              <button
-                type="button"
-                data-testid="nf-open-tapes-btn"
-                onClick={() => setShowTapeArchive(true)}
-                className="pointer-events-auto flex items-center gap-1.5 px-2 py-0.5 border border-[#726b6e]/30 bg-[#0c0b0e]/75 hover:border-[#b44c4c] hover:text-[#f0e6d8] transition-colors cursor-pointer"
-              >
-                <Headphones className="w-3 h-3 text-[#b44c4c]" />
-                <span>{snap.collectedLogsCount}/{snap.totalLogsCount}</span>
-              </button>
-            </div>
-            {snap.counterReady && (
-              <div
-                data-testid="nf-counter-ready-badge"
-                className="self-start px-2.5 py-0.5 border border-[#f5d47a]/75 bg-[#2a210c]/90 text-[10px] tracking-[0.2em] uppercase text-[#ffe49c]"
-              >
-                {isRtl ? 'ضربة مرتدة جاهزة · ×2.2' : 'COUNTER READY · ×2.2'}
+
+            <div className="flex flex-col gap-1 min-w-[138px] lg:min-w-[178px] pt-0.5">
+              {/* HP Bar with trailing ghost damage */}
+              <div style={getUiScaleTransformStyle(sOf('healthBar'), startTop)} className="flex flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-2 leading-none">
+                  <span className="text-[9px] lg:text-[10px] tracking-[0.14em] text-[#e0d8c8] font-medium">
+                    {ui.hpLabel}
+                  </span>
+                  <span className="text-[11px] lg:text-xs font-mono tabular-nums text-[#f5efe2]">
+                    {snap.hp}
+                  </span>
+                </div>
+                <div className="relative h-2 lg:h-2.5 w-full bg-[#07090d]/70 border border-[#dfd4bd]/28 overflow-hidden">
+                  <div
+                    className="absolute inset-y-0 start-0 bg-[#e6c992]/50"
+                    style={{ width: `${ghostPct}%` }}
+                  />
+                  <div
+                    className="absolute inset-y-0 start-0 transition-all duration-100"
+                    style={{
+                      width: `${hpPct}%`,
+                      backgroundColor: snap.hp < 30 ? '#b63f41' : '#dcd0b6',
+                    }}
+                  />
+                </div>
               </div>
-            )}
+
+              {/* Crimson Soul Energy Bar (recharges from RED enemy-dropped orbs) */}
+              <div style={getUiScaleTransformStyle(sOf('soulEnergyBar'), startTop)} className="flex flex-col gap-0.5">
+                <div className="flex items-baseline justify-between gap-2 leading-none pt-0.5">
+                  <span
+                    className={`text-[9px] lg:text-[10px] tracking-[0.12em] font-medium flex items-center gap-1 ${
+                      energyReady ? 'text-[#ffd0b8]' : 'text-[#ff8f99]'
+                    }`}
+                  >
+                    <span
+                      className="inline-block w-1.5 h-1.5 rotate-45 bg-[#ff2940] shadow-[0_0_5px_rgba(255,41,64,0.9)]"
+                      aria-hidden="true"
+                    />
+                    {isRtl ? 'طاقة الروح' : 'SOUL ENERGY'}
+                  </span>
+                  <span
+                    dir="ltr"
+                    data-testid="hud-soul-energy-pct"
+                    className={`text-[10px] lg:text-[11px] font-mono tabular-nums ${
+                      energyReady ? 'text-[#ffe699] font-semibold' : 'text-[#ffc9ce]'
+                    }`}
+                  >
+                    {displaySoulPct}%
+                  </span>
+                </div>
+                <div
+                  className={`relative h-1.5 w-full bg-[#120608]/85 border overflow-hidden ${
+                    energyReady ? 'border-[#ff9f54]/90 shadow-[0_0_8px_rgba(255,70,84,0.55)]' : 'border-[#ff4252]/40'
+                  }`}
+                >
+                  <div
+                    className="absolute inset-y-0 start-0 transition-all duration-100"
+                    style={{
+                      width: `${displaySoulPct}%`,
+                      background: energyReady
+                        ? 'linear-gradient(90deg, #e61c34 0%, #ff5a36 60%, #ffe08a 100%)'
+                        : 'linear-gradient(90deg, #7c0d20 0%, #e6263c 78%, #ff6b78 100%)',
+                    }}
+                  />
+                </div>
+                {snap.soulResonanceActive && (
+                  <div data-testid="hud-resonance-active" className="flex flex-col gap-0.5 pt-0.5">
+                    <div className="flex items-center justify-between text-[8.5px] font-mono leading-none text-[#f4b0ff]">
+                      <span>{isRtl ? 'رنين الروح مفعّل' : 'RESONANCE ACTIVE'}</span>
+                      <span className="tabular-nums">
+                        {Math.round((snap.soulResonanceRatio ?? 0) * 100)}%
+                      </span>
+                    </div>
+                    <div className="relative h-1 w-full bg-[#140718]/85 border border-[#c77dff]/50 overflow-hidden">
+                      <div
+                        className="absolute inset-y-0 start-0 transition-all duration-100"
+                        style={{
+                          width: `${Math.max(0, Math.min(100, (snap.soulResonanceRatio ?? 0) * 100))}%`,
+                          background: 'linear-gradient(90deg, #b5179e 0%, #e63946 65%, #ffbe5c 100%)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Collected Souls + Parry / Mend cues */}
+              <div
+                style={getUiScaleTransformStyle(sOf('soulsCounter'), startTop)}
+                className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-mono tabular-nums pointer-events-auto leading-none"
+              >
+                <div className="flex items-center gap-1 text-[#b8dffb]" data-testid="hud-souls-count">
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#c9eaff]" />
+                  <span>{ui.soulsLabel} {snap.soulsCollected}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    data-testid="hud-parry-cue"
+                    className={`text-[9px] tracking-[0.08em] ${
+                      snap.parryActive ? 'text-[#ffe699]' : 'text-[#c9d2df]/65'
+                    }`}
+                  >
+                    [C] {isRtl ? 'صدّ' : 'PARRY'}
+                  </span>
+                  {snap.canMend && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        engineRef.current?.tryMend();
+                      }}
+                      className="text-[#f8da94] hover:underline cursor-pointer"
+                    >
+                      [F] {ui.mendAction}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Real-Art Weapon Icons (click or 1–5) + Ability Readiness */}
+              <div style={getUiScaleTransformStyle(sOf('weaponsBar'), startTop)} className="flex flex-col gap-0.5">
+                <div
+                  className="flex items-center gap-1.5 pt-1 pointer-events-auto"
+                  aria-label={isRtl ? 'الأسلحة' : 'Weapons'}
+                >
+                  {WEAPON_ORDER.map((wid, idx) => {
+                    if (!snap.unlockedWeapons.includes(wid)) return null;
+                    const active = snap.activeWeaponId === wid;
+                    const wDef = WEAPONS[wid];
+                    const iconUrl = weaponUrls[wid];
+                    return (
+                      <button
+                        key={wid}
+                        type="button"
+                        tabIndex={-1}
+                        aria-pressed={active}
+                        data-testid={`hud-weapon-${wid}`}
+                        title={`${idx + 1}: ${isRtl ? wDef.nameAr : wDef.nameEn} — ${isRtl ? wDef.perkAr : wDef.perkEn}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.currentTarget.blur();
+                          engineRef.current?.selectWeapon(wid);
+                        }}
+                        className={`w-8 h-8 flex items-center justify-center border transition-transform active:scale-90 cursor-pointer touch-manipulation ${
+                          active
+                            ? wid === 'lucifer_staff'
+                              ? 'border-[#ff7b54] bg-[#781726]/38 scale-105'
+                              : 'border-[#f4e8ca] bg-[#e6d5b2]/18 scale-105'
+                            : 'border-[#d6cfc2]/28 bg-[#0b0e14]/35 hover:border-[#e8dfc8]/65 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        {iconUrl ? (
+                          <img
+                            src={iconUrl}
+                            alt={isRtl ? wDef.nameAr : wDef.nameEn}
+                            className="w-6 h-6 object-contain pointer-events-none"
+                          />
+                        ) : (
+                          <span className="text-[10px] font-mono text-[#eae2d2]">{idx + 1}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {isStaff ? (
+                  <div
+                    data-testid="hud-infernal-meter"
+                    onClick={() => engineRef.current?.tryInfernalStrike()}
+                    className={`pointer-events-auto flex flex-col gap-0.5 pt-1 max-w-[186px] text-[9px] font-mono leading-tight ${
+                      infReady ? 'cursor-pointer' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={
+                          infReady ? 'text-[#ffd47a] tracking-[0.06em] font-semibold' : 'text-[#e0a2ac]'
+                        }
+                      >
+                        [{infGlyph}] {isRtl ? 'النجمة الخماسية' : 'PENTAGRAM STRIKE'}
+                      </span>
+                      <span dir="ltr" className={infReady ? 'text-[#ffe699]' : 'text-[#a89ea2]'}>
+                        {infReady ? (isRtl ? 'جاهز' : 'READY') : `-${energyCostPct}%`}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[8.5px] tabular-nums">
+                      <span className={energyReady ? 'text-[#ffcf88]' : 'text-[#ff7f8a]'}>
+                        {isRtl ? 'طاقة' : 'ENERGY'} <span dir="ltr">{displaySoulPct}%/100%</span>
+                      </span>
+                      <span className={soulsReady ? 'text-[#c9eaff]' : 'text-[#8ea6bc]'}>
+                        {isRtl ? 'أرواح' : 'SOULS'} <span dir="ltr">{snap.soulsCollected}/{soulCost}</span>
+                      </span>
+                    </div>
+                    <div className="relative h-1 w-full bg-[#12070c]/85 border border-[#e63946]/45 overflow-hidden">
+                      <div
+                        className="absolute inset-y-0 start-0 transition-all duration-150"
+                        style={{
+                          width: `${Math.min(100, (snap.soulsCollected / Math.max(1, soulCost)) * 100)}%`,
+                          background: infReady
+                            ? 'linear-gradient(90deg, #ff3b3b 0%, #ff9933 65%, #ffe699 100%)'
+                            : 'linear-gradient(90deg, #3574a8 0%, #6bc4ff 100%)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    data-testid="hud-resonance-cue"
+                    onClick={() => engineRef.current?.trySoulResonance()}
+                    className={`pointer-events-auto flex items-center justify-between gap-2 pt-0.5 max-w-[186px] text-[9px] font-mono leading-none ${
+                      isResReady ? 'cursor-pointer' : ''
+                    }`}
+                  >
+                    <span
+                      className={
+                        isResReady
+                          ? 'text-[#ffe08a] tracking-[0.06em] font-semibold'
+                          : 'text-[#d49aa4]/75'
+                      }
+                    >
+                      [{resGlyph}] {isRtl ? 'رنين الروح' : 'RESONANCE'}
+                    </span>
+                    <span className={isResReady ? 'text-[#ffcf70]' : 'text-[#b8868f]'}>
+                      {snap.soulResonanceActive
+                        ? isRtl ? 'نشط' : 'ACTIVE'
+                        : isResReady
+                        ? isRtl ? 'جاهز' : 'READY'
+                        : `${displaySoulPct}%`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {snap.counterReady && (
+                <div
+                  data-testid="nf-counter-ready-badge"
+                  style={getUiScaleTransformStyle(sOf('hudExtras'), startTop)}
+                  className="self-start mt-0.5 px-2.5 py-0.5 border border-[#f5d47a]/75 bg-[#2a210c]/90 text-[10px] tracking-[0.2em] uppercase text-[#ffe49c]"
+                >
+                  {isRtl ? 'ضربة مرتدة جاهزة · ×2.2' : 'COUNTER READY · ×2.2'}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-2">
-            <button
-              type="button"
-              aria-label={isRtl ? 'كتم الصوت' : 'Mute'}
-              onClick={onToggleMute}
-              className="w-9 h-9 border border-[#6e686c]/35 bg-[#0c0b0e]/80 hover:border-[#a83e3e] text-[#c8c2ba] flex items-center justify-center cursor-pointer"
-            >
-              {snap.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              aria-label={isRtl ? 'إيقاف مؤقت' : 'Pause'}
-              onClick={() => {
-                window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
-              }}
-              className="w-9 h-9 border border-[#6e686c]/35 bg-[#0c0b0e]/80 hover:border-[#a83e3e] text-[#c8c2ba] flex items-center justify-center cursor-pointer"
-            >
-              <Pause className="w-4 h-4" />
-            </button>
+          {/* Center Stage Map Bar & Stage Counter */}
+          <div
+            style={getUiScaleTransformStyle(sOf('hudExtras'), 'top center')}
+            className="hidden sm:flex flex-col items-center gap-1.5 pt-1 text-center shrink-0"
+          >
+            {snap.stageMap && snap.phase === 'playing' && (
+              <div
+                data-testid="nf-stage-map-bar"
+                dir="ltr"
+                aria-label={isRtl ? 'شريط تقدّم المرحلة' : 'Stage progress map'}
+                title={
+                  isRtl
+                    ? 'المعالم: ذهبي (صندوق) · أحمر (تسجيل صوتي) · بنفسجي (منطقة سرية) · قرمزي (زعيم) · باب (خروج)'
+                    : 'Markers: Amber (Chest) · Crimson (Audio Log) · Violet (Secret) · Red Bar (Boss) · Brass (Exit)'
+                }
+                className="relative w-40 md:w-52 lg:w-64 h-2 bg-[#090b10]/72 border border-[#c9b99b]/32 shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+              >
+                <div
+                  className="absolute inset-y-0 left-0 bg-[#c25454]/22"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (snap.stageMap.playerX / Math.max(1, snap.stageMap.areaWidth)) * 100))}%`,
+                  }}
+                />
+                {snap.stageMap.secrets.map((sec, idx) => {
+                  const pct = Math.max(2, Math.min(98, (sec.x / Math.max(1, snap.stageMap.areaWidth)) * 100));
+                  return (
+                    <span
+                      key={`sec-${idx}`}
+                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 w-1.5 h-1.5 bg-[#c6baf5]/80"
+                      style={{ left: `${pct}%` }}
+                    />
+                  );
+                })}
+                {snap.stageMap.chests.map((c, idx) => {
+                  const pct = Math.max(2, Math.min(98, (c.x / Math.max(1, snap.stageMap.areaWidth)) * 100));
+                  return (
+                    <span
+                      key={`ch-${idx}`}
+                      className="absolute -top-0.5 -translate-x-1/2 rounded-[1px]"
+                      style={{
+                        left: `${pct}%`,
+                        width: c.opened ? 3 : 5,
+                        height: c.opened ? 3 : 5,
+                        backgroundColor: c.opened ? 'rgba(242, 201, 107, 0.28)' : '#f2c96b',
+                        boxShadow: c.opened ? undefined : '0 0 5px rgba(242, 201, 107, 0.85)',
+                      }}
+                    />
+                  );
+                })}
+                {snap.stageMap.logs.map((l, idx) => {
+                  const pct = Math.max(2, Math.min(98, (l.x / Math.max(1, snap.stageMap.areaWidth)) * 100));
+                  return (
+                    <span
+                      key={`log-${idx}`}
+                      className="absolute -bottom-0.5 -translate-x-1/2 rounded-full"
+                      style={{
+                        left: `${pct}%`,
+                        width: l.collected ? 3 : 5,
+                        height: l.collected ? 3 : 5,
+                        backgroundColor: l.collected ? 'rgba(196, 86, 86, 0.28)' : '#e65b5b',
+                        boxShadow: l.collected ? undefined : '0 0 5px rgba(230, 91, 91, 0.85)',
+                      }}
+                    />
+                  );
+                })}
+                {snap.stageMap.bossX !== null && (
+                  <span
+                    className="absolute -top-1 -bottom-1 w-[3px] -translate-x-1/2 bg-[#d95b55]"
+                    style={{
+                      left: `${Math.max(2, Math.min(98, (snap.stageMap.bossX / Math.max(1, snap.stageMap.areaWidth)) * 100))}%`,
+                      boxShadow: '0 0 6px rgba(217, 91, 85, 0.9)',
+                    }}
+                  />
+                )}
+                <span
+                  className="absolute -top-1 -bottom-1 w-[3px] -translate-x-1/2 bg-[#e0c27d] border border-[#2c2214]/80"
+                  style={{
+                    left: `${Math.max(2, Math.min(98, (snap.stageMap.exitX / Math.max(1, snap.stageMap.areaWidth)) * 100))}%`,
+                  }}
+                />
+                <span
+                  className="absolute top-1/2 w-2.5 h-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-[#f7f3ea] border border-[#0b0e14]"
+                  style={{
+                    left: `${Math.max(1, Math.min(99, (snap.stageMap.playerX / Math.max(1, snap.stageMap.areaWidth)) * 100))}%`,
+                    boxShadow: '0 0 5px rgba(247, 243, 234, 0.85)',
+                  }}
+                />
+              </div>
+            )}
+            <div className="flex items-center gap-2 text-[10px] tracking-[0.18em] text-[#c8c2ba]/80 uppercase">
+              <span>{snap.stageIndex} / 8 · {snap.stageTitle}</span>
+            </div>
           </div>
+
+          {/* End Utility Cluster: Tape Archive + Settings + Mute + Pause */}
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="nf-open-tapes-btn"
+              style={getUiScaleTransformStyle(sOf('bagButton'), endTop)}
+              onClick={() => setShowTapeArchive(true)}
+              aria-label={isRtl ? 'أرشيف التسجيلات' : 'Audio Log Archive'}
+              title={isRtl ? 'أرشيف التسجيلات الصوتية' : 'Audio Log Archive'}
+              className="h-8 lg:h-9 px-2.5 flex items-center gap-1.5 border border-[#d6cfc2]/28 bg-[#090b0f]/50 hover:border-[#b44c4c] hover:text-[#f0e6d8] text-[#dcd7cd] text-[10px] font-mono transition-colors cursor-pointer touch-manipulation"
+            >
+              <Headphones className="w-3.5 h-3.5 text-[#c25454]" />
+              <span>{snap.collectedLogsCount}/{snap.totalLogsCount}</span>
+            </button>
+            <div
+              style={getUiScaleTransformStyle(sOf('utilityButtons'), endTop)}
+              className="flex items-center gap-1.5"
+            >
+              <button
+                type="button"
+                data-testid="nf-open-settings-btn"
+                aria-label={isRtl ? 'الإعدادات' : 'Settings'}
+                title={isRtl ? 'الإعدادات وتخصيص الواجهة' : 'Settings & UI Customization'}
+                onClick={() => setShowSettings(true)}
+                className="w-8 h-8 lg:w-9 lg:h-9 border border-[#d6cfc2]/24 bg-[#090b0f]/45 hover:border-[#a83e3e] text-[#dcd7cd] flex items-center justify-center cursor-pointer"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={isRtl ? 'كتم الصوت' : 'Mute'}
+                onClick={onToggleMute}
+                className="w-8 h-8 lg:w-9 lg:h-9 border border-[#d6cfc2]/24 bg-[#090b0f]/45 hover:border-[#a83e3e] text-[#dcd7cd] flex items-center justify-center cursor-pointer"
+              >
+                {snap.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                aria-label={isRtl ? 'إيقاف مؤقت' : 'Pause'}
+                onClick={() => {
+                  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+                }}
+                className="w-8 h-8 lg:w-9 lg:h-9 border border-[#d6cfc2]/24 bg-[#090b0f]/45 hover:border-[#a83e3e] text-[#dcd7cd] flex items-center justify-center cursor-pointer"
+              >
+                <Pause className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle Diegetic Combat Combo Momentum & Rank Readout */}
+      {snap.phase === 'playing' && (snap.comboCount ?? 0) >= 2 && (
+        <div
+          data-testid="nf-hud-combo-badge"
+          style={getUiScaleTransformStyle(sOf('hudExtras'), startTop)}
+          className="fixed top-28 lg:top-32 start-4 lg:start-6 pointer-events-none select-none flex flex-col items-start drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)]"
+        >
+          <div className="flex items-baseline gap-1.5 leading-none">
+            <span className="font-display-auto text-2xl lg:text-3xl font-semibold tabular-nums text-[#f5da98]">
+              ×{snap.comboCount}
+            </span>
+            <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#e6d5b8]/80">
+              {isRtl ? 'تتابع' : 'CHAIN'}
+            </span>
+          </div>
+          {snap.comboRank && (
+            <span
+              className="mt-0.5 text-[10px] font-mono tracking-[0.2em] uppercase"
+              style={{
+                color:
+                  snap.comboRank === 'transcendent'
+                    ? '#fff0b8'
+                    : snap.comboRank === 'unbroken'
+                    ? '#f5b78c'
+                    : snap.comboRank === 'fierce'
+                    ? '#9bd8f5'
+                    : '#c8d6e3',
+              }}
+            >
+              {snap.comboRank === 'transcendent'
+                ? isRtl ? 'متجاوز' : 'TRANSCENDENT'
+                : snap.comboRank === 'unbroken'
+                ? isRtl ? 'لا يُكسر' : 'UNBROKEN'
+                : snap.comboRank === 'fierce'
+                ? isRtl ? 'قوي' : 'FIERCE'
+                : isRtl ? 'ثابت' : 'STEADY'}
+            </span>
+          )}
         </div>
       )}
 
@@ -306,7 +815,10 @@ export const NoForgivenessView: React.FC<{
 
       {/* Final Judge Phase 3 narrative memory flash */}
       {snap.flashQuote && (
-        <div className="pointer-events-none fixed inset-x-0 top-24 flex justify-center px-6">
+        <div
+          style={getUiScaleTransformStyle(sOf('memoryPopup'), 'top center')}
+          className="pointer-events-none fixed inset-x-0 top-24 flex justify-center px-6"
+        >
           <p className="text-base sm:text-xl text-[#dcd2c4]/85 italic tracking-wide bg-[#080608]/70 px-5 py-2 border-y border-[#9a3a3a]/35">
             {snap.flashQuote}
           </p>
@@ -365,7 +877,10 @@ export const NoForgivenessView: React.FC<{
 
       {/* Toast feedback */}
       {snap.toastText && snap.phase === 'playing' && (
-        <div className="pointer-events-none fixed top-20 inset-x-0 flex justify-center px-4">
+        <div
+          style={getUiScaleTransformStyle(sOf('toastBox'), 'top center')}
+          className="pointer-events-none fixed top-20 inset-x-0 flex justify-center px-4"
+        >
           <div className="px-5 py-2 bg-[#0e0c10]/92 border border-[#9a3a3a]/45 text-xs sm:text-sm text-[#e4dcd0]">
             {snap.toastText}
           </div>
@@ -386,6 +901,7 @@ export const NoForgivenessView: React.FC<{
             complete={snap.activeScene.complete}
             lang={settings.language}
             pageLabel={`${snap.activeScene.lineIndex + 1} / ${snap.activeScene.lines.length}`}
+            scale={sOf('dialogueBox')}
             choices={
               snap.activeScene.awaitingChoice && activeLine?.choices && !snap.activeScene.selectedReply
                 ? activeLine.choices.map((opt) => ({ id: opt.id, label: isRtl ? opt.ar : opt.en }))
@@ -436,7 +952,7 @@ export const NoForgivenessView: React.FC<{
       )}
 
       {/* Pause / Replay Stage Select Modal */}
-      {snap.phase === 'paused' && (
+      {snap.phase === 'paused' && !showSettings && (
         <div className="fixed inset-0 bg-[#050406]/82 flex items-center justify-center p-6">
           <div className="w-full max-w-md border border-[#726b6e]/40 bg-[#0c0b0e] p-6">
             <h2 className="text-sm tracking-[0.26em] text-[#dcd4c8] uppercase mb-5 text-center">
@@ -497,6 +1013,15 @@ export const NoForgivenessView: React.FC<{
                 </button>
                 <button
                   type="button"
+                  data-testid="nf-pause-settings-btn"
+                  onClick={() => setShowSettings(true)}
+                  className="px-5 py-2.5 text-sm border border-[#524c50] text-[#dcd4c8] hover:border-[#a83e3e] flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Settings className="w-4 h-4 text-[#c9b99b]" />
+                  <span>{isRtl ? 'الإعدادات وتخصيص الواجهة' : 'SETTINGS & UI SIZE'}</span>
+                </button>
+                <button
+                  type="button"
                   data-testid="nf-pause-tapes-btn"
                   onClick={() => setShowTapeArchive(true)}
                   className="px-5 py-2.5 text-sm border border-[#524c50] text-[#dcd4c8] hover:border-[#a83e3e] flex items-center justify-center gap-2 cursor-pointer"
@@ -518,6 +1043,18 @@ export const NoForgivenessView: React.FC<{
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Live Settings & UI Customization Modal inside Part II */}
+      {showSettings && (
+        <div className="fixed inset-0 z-[92]">
+          <SettingsModal
+            settings={settings}
+            onChange={handleSettingsUpdate}
+            onClose={() => setShowSettings(false)}
+            onReturnToMenu={onExitToTitle}
+          />
         </div>
       )}
 
@@ -637,14 +1174,14 @@ export const NoForgivenessView: React.FC<{
         return (
           <div className="pointer-events-none fixed bottom-3 inset-x-0 text-center text-[11px] text-[#c8c0b4]/70 tracking-wide px-4 hidden sm:block">
             {isRtl
-              ? `${g.move} حركة · ${g.jump} قفز · ${g.attack} هجوم · ${g.parry} صدّ · ${g.dash} اندفاع/تفادٍ مثالي · ${g.interact} تفاعل`
-              : `${g.move} Move · ${g.jump} Jump · ${g.attack} Attack · ${g.parry} Parry · ${g.dash} Dash · ${g.interact} Interact`}
+              ? `${g.move} حركة · ${g.jump} قفز · ${g.attack} هجوم · ${g.parry} صدّ · ${g.dash} اندفاع · [1-5] أسلحة · [R] رنين · [G] نجمة خماسية · [F] شفاء · ${g.interact} تفاعل`
+              : `${g.move} Move · ${g.jump} Jump · ${g.attack} Attack · ${g.parry} Parry · ${g.dash} Dash · [1-5] Weapons · [R] Resonance · [G] Pentagram · [F] Mend · ${g.interact} Interact`}
           </div>
         );
       })()}
 
       {/* Seamless Mobile Controls reuse with user's custom touchLayout */}
-      {snap.phase === 'playing' && (
+      {snap.phase === 'playing' && !showSettings && !showTapeArchive && (
         <MobileControls
           hud={mobileHudStub}
           lang={settings.language}
@@ -655,7 +1192,18 @@ export const NoForgivenessView: React.FC<{
             engineRef.current?.setVirtualMove('right', dir === 1);
           }}
           onAction={(action) => {
-            if (action === 'mend' || action === 'resonance' || action === 'infernal') return;
+            if (action === 'mend') {
+              engineRef.current?.tryMend();
+              return;
+            }
+            if (action === 'resonance') {
+              engineRef.current?.trySoulResonance();
+              return;
+            }
+            if (action === 'infernal') {
+              engineRef.current?.tryInfernalStrike();
+              return;
+            }
             engineRef.current?.triggerVirtualAction(action);
           }}
           onReleaseJump={() => engineRef.current?.releaseVirtualJump()}

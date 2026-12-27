@@ -274,6 +274,7 @@ export default function App() {
           onMend={() => engineRef.current?.tryMendLantern()}
           onSkipIntro={() => engineRef.current?.skipIntro()}
           onDismissChestPopup={() => engineRef.current?.dismissChestPopup()}
+          uiScale={settings.uiScale}
         />
       )}
 
@@ -552,6 +553,7 @@ export default function App() {
         <NoForgivenessView
           settings={settings}
           initialStageId={nfInitialStage}
+          onSettingsChange={handleSettingsChange}
           onToggleMute={handleToggleMute}
           onExitToTitle={() => {
             setNfUnlocked(isNoForgivenessUnlocked());

@@ -198,8 +198,8 @@ export const NF_SCENES: Record<string, NfSceneDef> = {
       {
         speaker: 'mara',
         pose: 'cold',
-        en: 'I know. That was always your problem. You forgot everything you did, yet you never forgot that you were the victim.',
-        ar: 'أعلم. تلك كانت مشكلتك دائمًا؛ تنسى كل ما فعلت، ولا تنسى أبدًا أنك الضحية.',
+        en: 'I know. That was always your gift. You forget every wound you carved, and polish every scar you carried—until the executioner looks like a martyr.',
+        ar: 'أعلم. تلك كانت حيلتك دائمًا؛ تمحو كل جرحٍ أحدثتَه، وتصقل كل ندبةٍ حملتَها، حتى يبدو الجلّادُ في المرآة شهيدًا.',
         lossOfControl: 'shudder',
         choices: [
           {
@@ -764,9 +764,19 @@ export const NF_SCENES: Record<string, NfSceneDef> = {
       },
       {
         speaker: 'witness',
-        en: 'I never left. I am the part that stayed remembering.',
-        ar: 'لم أرحل قط. أنا الجزء الذي بقي يتذكر.',
+        en: 'I never left. I am the witness you locked behind that painted sunrise. You called silence peace—until the bells turned to iron.',
+        ar: 'لم أرحل قط. أنا الشاهد الذي حبستَه خلف ذلك الفجر المصنوع. سمّيتَ الصمتَ سلامًا، حتى استحالَ رنين الأجراس حديدًا.',
         silence: true,
+      },
+      {
+        speaker: 'kareem',
+        en: 'If I could choose again, would I still break?',
+        ar: 'لو عاد بي الاختيار، أكنتُ سأنكسر بالطريقة نفسها؟',
+      },
+      {
+        speaker: 'witness',
+        en: 'Fate gave you the storm. Choice gave you the closed door.',
+        ar: 'القدرُ أتى بالعاصفة؛ أمّا الاختيار، فكان في إغلاق الباب.',
       },
     ],
   },
@@ -819,8 +829,13 @@ export const NF_SCENES: Record<string, NfSceneDef> = {
       },
       {
         speaker: 'final_judge',
-        en: 'I will not judge you for making mistakes. Only for searching for excuses to look innocent instead of admitting you could have been better.',
-        ar: 'لن أحكم عليك لأنك أخطأت، بل لأنك ظللتَ تبحث عن أعذار تُبقيك بريئًا، بدل أن تعترف بأنك كنت تستطيع أن تكون أفضل.',
+        en: 'No throne of ash, no demon’s whip condemned you. Only the quiet mercy you demanded for yourself and withheld from every living soul.',
+        ar: 'لم يُدِنك عرشُ رمادٍ ولا سوطُ شيطان؛ بل الرحمةُ التي طلبتَها لنفسك بإلحاح، ومنعتَها عن كل روحٍ حيّةٍ حولك.',
+      },
+      {
+        speaker: 'final_judge',
+        en: 'I will not judge you for stumbling in the dark. Only for crowning your fear as innocence, and calling your silence sacrifice.',
+        ar: 'لن أحكم عليك لأنك تعثرتَ في العتمة، بل لأنك توّجتَ خوفَك براءةً، وسمّيتَ صمتَك تضحيةً، وأبيتَ أن تعترف بأنك كنت تستطيع أن تكون أفضل.',
         silence: true,
       },
     ],
@@ -873,8 +888,14 @@ export const NF_SCENES: Record<string, NfSceneDef> = {
       },
       {
         speaker: 'kareem',
-        en: 'I am not waiting for that.',
-        ar: 'لستُ أنتظر ذلك.',
+        en: 'Guilt felt noble because it kept me from changing. It was easier to bleed on an altar than to knock on a real door.',
+        ar: 'بدا لي الذنبُ نبيلًا لأنه أعفاني من التغيّر. كان أسهل عليّ أن أنزف فوق مذبحٍ من أن أطرق بابًا حقيقيًا.',
+        silence: true,
+      },
+      {
+        speaker: 'kareem',
+        en: 'I am not waiting for a clean slate.',
+        ar: 'لستُ أنتظر صفحةً بيضاء.',
         silence: true,
       },
     ],

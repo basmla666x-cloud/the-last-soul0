@@ -42,7 +42,10 @@ export type NfEnemyKind =
   | 'classmate'
   | 'furnace'
   | 'drowned'
-  | 'remembered';
+  | 'remembered'
+  | 'lucifer_acolyte'
+  | 'winged_horror'
+  | 'bone_crawler';
 
 export type NfBossId =
   | 'the_abandoned'
@@ -239,6 +242,55 @@ export interface NfBackgroundFigureDef {
   onlyOnRevisit?: boolean;
 }
 
+export type NfDemonicPropKind =
+  | 'saint_statue'
+  | 'sacrificial_altar'
+  | 'bone_arch'
+  | 'gibbet_cage'
+  | 'infernal_gate'
+  | 'ritual_brazier'
+  | 'reliquary_shrine'
+  | 'crimson_banner'
+  | 'torch'
+  | 'soul_furnace'
+  | 'swaying_chain';
+
+export interface NfPropDef {
+  id: string;
+  kind: NfDemonicPropKind;
+  x: number;
+  y: number;
+  scale?: number;
+  flipX?: boolean;
+  fg?: boolean;
+}
+
+export interface NfDestructibleDef {
+  id: string;
+  x: number;
+  y: number;
+  kind: 'reliquary' | 'urn' | 'crate';
+  soulDrop: number;
+  redEnergyDrop: number;
+}
+
+export interface NfChestDef {
+  id: string;
+  x: number;
+  y: number;
+  thermal?: boolean;
+  souls: number;
+  redEnergy: number;
+}
+
+export interface NfSecretRoomHint {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface NfStageDef {
   id: SecretStageId;
   index: number; // 1..8
@@ -277,6 +329,10 @@ export interface NfStageDef {
   audioLogs: AudioLogDef[];
   boss?: NfBossDef;
   bgFigures: NfBackgroundFigureDef[];
+  props?: NfPropDef[];
+  destructibles?: NfDestructibleDef[];
+  chests?: NfChestDef[];
+  secretRooms?: NfSecretRoomHint[];
 }
 
 export interface NoForgivenessSave {
@@ -363,4 +419,32 @@ export interface NfSnapshot {
   inputDevice: 'keyboard' | 'ps' | 'xbox';
   counterReady: boolean;
   parryActive: boolean;
+  // Unified Part I HUD parity fields
+  ghostHp: number;
+  soul: number;
+  maxSoul: number;
+  soulPct: number;
+  soulsCollected: number;
+  unlockedWeapons: Array<'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe' | 'lucifer_staff'>;
+  activeWeaponId: 'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe' | 'lucifer_staff';
+  soulResonanceActive: boolean;
+  soulResonanceRatio: number;
+  resonanceAvailable: boolean;
+  infernalReady: boolean;
+  infernalEnergyReady: boolean;
+  infernalSoulsReady: boolean;
+  infernalSoulCost: number;
+  infernalEnergyCostPct: number;
+  canMend: boolean;
+  comboCount: number;
+  comboRank: 'steady' | 'fierce' | 'unbroken' | 'transcendent' | null;
+  stageMap: {
+    areaWidth: number;
+    playerX: number;
+    exitX: number;
+    bossX: number | null;
+    logs: Array<{ x: number; collected: boolean }>;
+    chests: Array<{ x: number; opened: boolean }>;
+    secrets: Array<{ x: number }>;
+  };
 }

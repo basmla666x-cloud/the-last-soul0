@@ -1047,6 +1047,13 @@ export const SOUNDTRACK_SCORES: Record<MusicThemeId, ThemeScore> = {
         ),
       },
       {
+        instrument: 'choir',
+        gain: 0.038,
+        steps: seq(
+          'C4 _ _ _ _ _ _ _ Eb4 _ _ _ _ _ _ _ | B3 _ _ _ _ _ _ _ D4 _ _ _ _ _ _ _'
+        ),
+      },
+      {
         instrument: 'bass',
         gain: 0.115,
         steps: seq('C2 _ _ _ _ _ _ _ C2 _ _ _ G1 _ _ _ | B1 _ _ _ _ _ _ _ F#1 _ _ _ A1 _ _ _'),
@@ -1134,6 +1141,13 @@ export const SOUNDTRACK_SCORES: Record<MusicThemeId, ThemeScore> = {
           'C3 _ _ _ Db3 _ _ _ C3 _ _ _ G2 _ _ _ | G2 _ _ _ Ab2 _ _ _ G2 _ _ _ F2 _ _ _'
         ),
       },
+      {
+        instrument: 'harp',
+        gain: 0.044,
+        steps: seq(
+          'C3 G3 Db4 G3 C3 G3 Db4 Eb4 C3 G3 Db4 G3 Ab3 G3 Db4 C3 | G2 D3 Ab3 D3 G2 D3 Ab3 Eb4 G2 D3 Ab3 D3 F3 Eb3 D3 B2'
+        ),
+      },
     ],
   },
 
@@ -1165,6 +1179,11 @@ export const SOUNDTRACK_SCORES: Record<MusicThemeId, ThemeScore> = {
         steps: seq(
           'F3 - A3 - C4 - E4 - C4 - A3 - F3 - - - | D3 - F3 - A3 - C4 - A3 - F3 - D3 - - -'
         ),
+      },
+      {
+        instrument: 'choir',
+        gain: 0.036,
+        steps: seq('A3 _ _ _ _ _ _ _ F3 _ _ _ _ _ _ _ | F3 _ _ _ _ _ _ _ D3 _ _ _ _ _ _ _'),
       },
       {
         instrument: 'bass',
@@ -1329,6 +1348,13 @@ export const SOUNDTRACK_SCORES: Record<MusicThemeId, ThemeScore> = {
         detuneCents: -6,
         steps: seq(
           'A4 _ - - E4 _ - - | F4 _ - - C4 _ - - | D4 _ - - F4 _ - - | E4 _ - - G#3 _ - -'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.052,
+        steps: seq(
+          'A2 E3 C4 G3 E3 C4 A2 E3 | F2 C3 A3 E3 C3 A3 F2 C3 | D2 A2 F3 C3 A2 F3 D2 A2 | E2 B2 G#3 D3 B2 G#3 E2 B2'
         ),
       },
       {

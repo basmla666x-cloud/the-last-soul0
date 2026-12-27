@@ -13,6 +13,16 @@ import {
   getMostRecentSave,
   loadAllSaveSlots,
 } from '../game/storage';
+import {
+  UI_SCALE_MAX,
+  UI_SCALE_META,
+  UI_SCALE_MIN,
+  UI_SCALE_STEP,
+  cloneDefaultUiScale,
+  getUiScaleLabel,
+  mergeUiScale,
+  type UiElementKey,
+} from '../game/systems/uiScale';
 import type {
   DialogueSpeed,
   GameSettings,
@@ -791,6 +801,169 @@ export const SettingsModal: React.FC<{
             </div>
           </div>
         )}
+
+        {/* UI Customization — 11 Independent Element Size Sliders + Live Preview */}
+        {(() => {
+          const isRtl = settings.language === 'ar';
+          const uiScale = mergeUiScale(settings.uiScale);
+          const setUiElement = (key: UiElementKey, value: number) => {
+            onChange({
+              ...settings,
+              uiScale: {
+                ...uiScale,
+                [key]: value,
+              },
+            });
+          };
+          const pv = (k: UiElementKey) => 0.65 + (uiScale[k] - UI_SCALE_MIN) / (UI_SCALE_MAX - UI_SCALE_MIN) * 0.55;
+          return (
+            <div
+              className="pt-3 border-t border-[#d6cfc2]/10 space-y-3"
+              data-testid="ui-customization-section"
+            >
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <div className="text-xs tracking-[0.14em] text-[#e8dcc2] font-semibold">
+                    {isRtl ? 'تخصيص الواجهة وأحجام العناصر' : 'UI CUSTOMIZATION'}
+                  </div>
+                  <p className="text-[11px] text-[#8c877d] mt-0.5">
+                    {isRtl
+                      ? 'عدّل حجم كل عنصر بشكل مستقل — يُحفظ تلقائيًا ويُطبّق على جميع المراحل.'
+                      : 'Scale each HUD element independently — saved automatically across all stages.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="ui-scale-reset-btn"
+                  onClick={() =>
+                    onChange({
+                      ...settings,
+                      uiScale: cloneDefaultUiScale(),
+                    })
+                  }
+                  className="px-3 py-1 text-[11px] border border-[#c9b99b]/40 text-[#e4d5b7] hover:bg-[#231f17] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {isRtl ? 'استعادة الافتراضي' : 'Restore Defaults'}
+                </button>
+              </div>
+
+              {/* Compact Live Preview Stage */}
+              <div
+                aria-hidden="true"
+                data-testid="ui-scale-preview"
+                className="relative w-full h-28 rounded-[2px] border border-[#d6cfc2]/18 overflow-hidden bg-gradient-to-b from-[#0b0f18] via-[#121622] to-[#080a0f] p-2 select-none"
+              >
+                {/* Top-start cluster */}
+                <div className="absolute top-2 start-2 flex items-start gap-1.5">
+                  <div
+                    className="w-6 h-6 border border-[#c9b99b]/55 bg-[#1b202b] flex items-center justify-center text-[8px] text-[#e6d5b2]"
+                    style={{ transform: `scale(${pv('portrait')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
+                  >
+                    ●
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <div
+                      className="w-16 h-1.5 bg-[#dcd0b6] border border-[#07090d]"
+                      style={{ transform: `scale(${pv('healthBar')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
+                    />
+                    <div
+                      className="w-14 h-1 bg-[#e6263c] border border-[#07090d]"
+                      style={{ transform: `scale(${pv('soulEnergyBar')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
+                    />
+                    <div
+                      className="text-[7px] font-mono text-[#b8dffb] leading-none"
+                      style={{ transform: `scale(${pv('soulsCounter')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
+                    >
+                      {isRtl ? 'أرواح 12' : 'SOULS 12'}
+                    </div>
+                    <div
+                      className="flex gap-0.5"
+                      style={{ transform: `scale(${pv('weaponsBar')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
+                    >
+                      <span className="w-2.5 h-2.5 border border-[#f4e8ca] bg-[#2a211c]" />
+                      <span className="w-2.5 h-2.5 border border-[#ff7b54] bg-[#5a1622]" />
+                    </div>
+                  </div>
+                </div>
+                {/* Top-center stage extra */}
+                <div
+                  className="absolute top-2 left-1/2 -translate-x-1/2 w-20 h-1.5 bg-[#090b10] border border-[#c9b99b]/40"
+                  style={{ transform: `translateX(-50%) scale(${pv('hudExtras')})`, transformOrigin: 'top center' }}
+                />
+                {/* Top-end bag & utility buttons */}
+                <div className="absolute top-2 end-2 flex items-center gap-1">
+                  <div
+                    className="w-4 h-4 border border-[#d6cfc2]/45 bg-[#121620] text-[7px] flex items-center justify-center text-[#efe8da]"
+                    style={{ transform: `scale(${pv('bagButton')})`, transformOrigin: isRtl ? 'top left' : 'top right' }}
+                  >
+                    ▤
+                  </div>
+                  <div
+                    className="flex gap-0.5"
+                    style={{ transform: `scale(${pv('utilityButtons')})`, transformOrigin: isRtl ? 'top left' : 'top right' }}
+                  >
+                    <span className="w-4 h-4 border border-[#d6cfc2]/35 bg-[#121620]" />
+                    <span className="w-4 h-4 border border-[#d6cfc2]/35 bg-[#121620]" />
+                  </div>
+                </div>
+                {/* Toast & Memory badges */}
+                <div
+                  className="absolute top-9 end-2 px-1.5 py-0.5 border border-[#c9b99b]/40 bg-[#0b0d13]/90 text-[6.5px] text-[#e8d9b8]"
+                  style={{ transform: `scale(${pv('toastBox')})`, transformOrigin: isRtl ? 'top left' : 'top right' }}
+                >
+                  {isRtl ? 'تنبيه' : 'TOAST'}
+                </div>
+                <div
+                  className="absolute top-12 start-2 px-1.5 py-0.5 border border-[#96b8db]/45 bg-[#131926]/90 text-[6.5px] text-[#cfe0f2]"
+                  style={{ transform: `scale(${pv('memoryPopup')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
+                >
+                  {isRtl ? 'ذكرى' : 'MEMORY'}
+                </div>
+                {/* Bottom dialogue frame */}
+                <div
+                  className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[56%] h-6 border border-[#d6b97c]/55 bg-[#0a0c12]/95 px-2 flex items-center text-[7px] text-[#f5efe2]/85"
+                  style={{ transform: `translateX(-50%) scale(${pv('dialogueBox')})`, transformOrigin: 'bottom center' }}
+                >
+                  {isRtl ? 'معاينة إطار الحوار...' : 'Dialogue frame preview...'}
+                </div>
+              </div>
+
+              {/* 11 Independent Sliders */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+                {UI_SCALE_META.map((item) => {
+                  const val = uiScale[item.key];
+                  return (
+                    <label
+                      key={item.key}
+                      className="flex flex-col gap-1 text-[11.5px] text-[#c7c1b6]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate">{getUiScaleLabel(item, settings.language)}</span>
+                        <span
+                          dir="ltr"
+                          data-testid={`ui-scale-val-${item.key}`}
+                          className="font-mono tabular-nums text-[11px] text-[#f0dfc0] shrink-0"
+                        >
+                          {Math.round(val * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        data-testid={`ui-scale-slider-${item.key}`}
+                        min={UI_SCALE_MIN}
+                        max={UI_SCALE_MAX}
+                        step={UI_SCALE_STEP}
+                        value={val}
+                        onChange={(e) => setUiElement(item.key, parseFloat(e.target.value))}
+                        className="soul-slider w-full"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Keybindings */}
         <div className="pt-3 border-t border-[#d6cfc2]/10">

@@ -5,6 +5,13 @@ import { UI_STRINGS } from '../game/localization';
 import { INTRO_DESK_BG_URL, LETTER_PARCHMENT_URL, getSpritePack, onSpritePackReady } from '../game/spriteImages';
 import { WEAPONS, WEAPON_ORDER } from '../game/weapons';
 import { UnifiedDialogueBox } from './UnifiedDialogueBox';
+import {
+  getEffectiveUiScale,
+  getHudTransformOrigin,
+  getUiScaleTransformStyle,
+  type UiElementKey,
+  type UiScaleConfig,
+} from '../game/systems/uiScale';
 import type { HudSnapshot, Language, WeaponId } from '../game/types';
 
 interface GameHudProps {
@@ -20,6 +27,7 @@ interface GameHudProps {
   onMend: () => void;
   onSkipIntro?: () => void;
   onDismissChestPopup?: () => void;
+  uiScale?: Partial<UiScaleConfig>;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
@@ -35,10 +43,22 @@ export const GameHud: React.FC<GameHudProps> = ({
   onMend,
   onSkipIntro,
   onDismissChestPopup,
+  uiScale,
 }) => {
   const ui = UI_STRINGS[lang];
   const isRtl = lang === 'ar';
   const showPlayChrome = hud.mode === 'playing' || hud.mode === 'dialogue';
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined' ? { w: window.innerWidth, h: window.innerHeight } : { w: 1280, h: 720 }
+  );
+  useEffect(() => {
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const sOf = (k: UiElementKey) => getEffectiveUiScale(k, uiScale, viewport.w, viewport.h);
+  const startTop = getHudTransformOrigin('start', 'top', isRtl);
+  const endTop = getHudTransformOrigin('end', 'top', isRtl);
   const [weaponUrls, setWeaponUrls] = useState<Partial<Record<WeaponId, string>>>(
     () => ({ ...getSpritePack().weaponIconUrls })
   );
@@ -207,7 +227,11 @@ export const GameHud: React.FC<GameHudProps> = ({
         {/* Classic Retro Transparent Vitality & Soul Cluster with Side Hero Portrait (NO box background) */}
         <div className="flex items-start gap-2.5 lg:gap-3 drop-shadow-[0_2px_4px_rgba(0,0,0,0.92)]">
           {/* Transparent side-profile Hero bust portrait */}
-          <div className="relative w-12 h-12 lg:w-16 lg:h-16 shrink-0 flex items-end justify-center overflow-visible">
+          <div
+            data-testid="hud-portrait-wrap"
+            style={getUiScaleTransformStyle(sOf('portrait'), startTop)}
+            className="relative w-12 h-12 lg:w-16 lg:h-16 shrink-0 flex items-end justify-center overflow-visible"
+          >
             {heroPortraitUrl ? (
               <img
                 src={heroPortraitUrl}
@@ -233,26 +257,28 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           <div className="flex flex-col gap-1 min-w-[138px] lg:min-w-[178px] pt-0.5">
             {/* HP bar */}
-            <div className="flex items-baseline justify-between gap-2 leading-none">
-              <span className="text-[9px] lg:text-[10px] tracking-[0.14em] text-[#e0d8c8] font-medium">
-                {ui.hpLabel}
-              </span>
-              <span className="text-[11px] lg:text-xs font-mono tabular-nums text-[#f5efe2]">
-                {hud.hp}
-              </span>
-            </div>
-            <div className="relative h-2 lg:h-2.5 w-full bg-[#07090d]/70 border border-[#dfd4bd]/28 overflow-hidden">
-              <div
-                className="absolute inset-y-0 start-0 bg-[#e6c992]/50"
-                style={{ width: `${ghostPct}%` }}
-              />
-              <div
-                className="absolute inset-y-0 start-0"
-                style={{
-                  width: `${hpPct}%`,
-                  backgroundColor: hud.hp < 30 ? '#b63f41' : '#dcd0b6',
-                }}
-              />
+            <div style={getUiScaleTransformStyle(sOf('healthBar'), startTop)} className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-2 leading-none">
+                <span className="text-[9px] lg:text-[10px] tracking-[0.14em] text-[#e0d8c8] font-medium">
+                  {ui.hpLabel}
+                </span>
+                <span className="text-[11px] lg:text-xs font-mono tabular-nums text-[#f5efe2]">
+                  {hud.hp}
+                </span>
+              </div>
+              <div className="relative h-2 lg:h-2.5 w-full bg-[#07090d]/70 border border-[#dfd4bd]/28 overflow-hidden">
+                <div
+                  className="absolute inset-y-0 start-0 bg-[#e6c992]/50"
+                  style={{ width: `${ghostPct}%` }}
+                />
+                <div
+                  className="absolute inset-y-0 start-0"
+                  style={{
+                    width: `${hpPct}%`,
+                    backgroundColor: hud.hp < 30 ? '#b63f41' : '#dcd0b6',
+                  }}
+                />
+              </div>
             </div>
 
             {/* Unified Shared Soul Energy Meter (recharges ONLY from RED enemy-dropped energy orbs!) */}
@@ -277,6 +303,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               const infReady = Boolean(hud.infernalReady);
               return (
                 <>
+                  <div style={getUiScaleTransformStyle(sOf('soulEnergyBar'), startTop)} className="flex flex-col gap-0.5">
                   <div className="flex items-baseline justify-between gap-2 leading-none pt-0.5">
                     <span
                       className={`text-[9px] lg:text-[10px] tracking-[0.12em] font-medium flex items-center gap-1 ${
@@ -335,9 +362,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                       </div>
                     </div>
                   )}
+                  </div>
 
                   {/* Collected Souls (cyan/blue HP-restoring soul inventory) + Parry & Mend cues */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-mono tabular-nums pointer-events-auto leading-none">
+                  <div
+                    style={getUiScaleTransformStyle(sOf('soulsCounter'), startTop)}
+                    className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-mono tabular-nums pointer-events-auto leading-none"
+                  >
                     <div className="flex items-center gap-1 text-[#b8dffb]" data-testid="hud-souls-count">
                       <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#c9eaff]" />
                       <span>{ui.soulsLabel} {hud.soulsCollected}</span>
@@ -379,6 +410,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   </div>
 
                   {/* Direct Tap-to-Switch Real-Art Weapon Icons (transparent floating slots) */}
+                  <div style={getUiScaleTransformStyle(sOf('weaponsBar'), startTop)} className="flex flex-col gap-0.5">
                   <div
                     className="flex items-center gap-1.5 pt-1 pointer-events-auto"
                     aria-label={isRtl ? 'الأسلحة' : 'Weapons'}
@@ -495,6 +527,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       </span>
                     </div>
                   )}
+                  </div>
                 </>
               );
             })()}
@@ -502,7 +535,10 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
 
         {/* Center quiet objective text + Compact Stage Bar + Seal Gate puzzle rune pips */}
-        <div className="hidden sm:flex flex-col items-center gap-1.5 pt-1 text-center shrink-0">
+        <div
+          style={getUiScaleTransformStyle(sOf('hudExtras'), 'top center')}
+          className="hidden sm:flex flex-col items-center gap-1.5 pt-1 text-center shrink-0"
+        >
           {hud.stageMap && hud.mode === 'playing' && (
             <div
               data-testid="stage-map-bar"
@@ -700,6 +736,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             tabIndex={-1}
             data-testid="hud-bag-btn"
+            style={{ backgroundColor: 'rgba(9, 11, 15, 0.35)', ...getUiScaleTransformStyle(sOf('bagButton'), endTop) }}
             onClick={(e) => {
               e.stopPropagation();
               e.currentTarget.blur();
@@ -708,40 +745,44 @@ export const GameHud: React.FC<GameHudProps> = ({
             aria-label={ui.bagLabel}
             title={`${ui.bagLabel} (${hud.isPlayStationController ? 'L1' : 'I'})`}
             className="w-8 h-8 lg:w-9 lg:h-9 flex items-center justify-center border border-[#d6cfc2]/28 text-[#efe8da] hover:bg-[#1d2028]/60 active:scale-90 transition-all cursor-pointer touch-manipulation"
-            style={{ backgroundColor: 'rgba(9, 11, 15, 0.35)' }}
           >
             <Backpack className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            tabIndex={-1}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              e.currentTarget.blur();
-              onToggleMute();
-            }}
-            aria-label={muted ? 'Unmute' : 'Mute'}
-            title={muted ? 'Unmute (M)' : 'Mute (M)'}
-            className="w-8 h-8 lg:w-9 lg:h-9 flex items-center justify-center border border-[#d6cfc2]/24 text-[#dcd7cd] hover:bg-[#1d2028]/60 active:scale-90 transition-all cursor-pointer"
-            style={{ backgroundColor: 'rgba(9, 11, 15, 0.32)' }}
+          <div
+            style={getUiScaleTransformStyle(sOf('utilityButtons'), endTop)}
+            className="flex items-center gap-1.5"
           >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            tabIndex={-1}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              e.currentTarget.blur();
-              onOpenPause();
-            }}
-            aria-label={ui.paused}
-            title={`${ui.paused} (Esc)`}
-            className="w-8 h-8 lg:w-9 lg:h-9 flex items-center justify-center border border-[#d6cfc2]/24 text-[#dcd7cd] hover:bg-[#1d2028]/60 active:scale-90 transition-all cursor-pointer"
-            style={{ backgroundColor: 'rgba(9, 11, 15, 0.32)' }}
-          >
-            <Pause className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              tabIndex={-1}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.currentTarget.blur();
+                onToggleMute();
+              }}
+              aria-label={muted ? 'Unmute' : 'Mute'}
+              title={muted ? 'Unmute (M)' : 'Mute (M)'}
+              className="w-8 h-8 lg:w-9 lg:h-9 flex items-center justify-center border border-[#d6cfc2]/24 text-[#dcd7cd] hover:bg-[#1d2028]/60 active:scale-90 transition-all cursor-pointer"
+              style={{ backgroundColor: 'rgba(9, 11, 15, 0.32)' }}
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              tabIndex={-1}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.currentTarget.blur();
+                onOpenPause();
+              }}
+              aria-label={ui.paused}
+              title={`${ui.paused} (Esc)`}
+              className="w-8 h-8 lg:w-9 lg:h-9 flex items-center justify-center border border-[#d6cfc2]/24 text-[#dcd7cd] hover:bg-[#1d2028]/60 active:scale-90 transition-all cursor-pointer"
+              style={{ backgroundColor: 'rgba(9, 11, 15, 0.32)' }}
+            >
+              <Pause className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -764,7 +805,10 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Toast message (Checkpoint / Save / Boss Defeated) */}
       {hud.toastText && (
-        <div className="fixed top-20 end-5 text-xs tracking-wide text-[#e8d9b8] px-3 py-1.5 border border-[#c9b99b]/25 animate-subtle-in" style={{ backgroundColor: 'rgba(10, 12, 16, 0.84)' }}>
+        <div
+          className="fixed top-20 end-5 text-xs tracking-wide text-[#e8d9b8] px-3 py-1.5 border border-[#c9b99b]/25 animate-subtle-in"
+          style={{ backgroundColor: 'rgba(10, 12, 16, 0.84)', ...getUiScaleTransformStyle(sOf('toastBox'), endTop) }}
+        >
           {hud.toastText}
         </div>
       )}
@@ -773,6 +817,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {hud.mode === 'playing' && (hud.comboCount ?? 0) >= 2 && (
         <div
           data-testid="hud-combo-badge"
+          style={getUiScaleTransformStyle(sOf('hudExtras'), startTop)}
           className="fixed top-28 lg:top-32 start-4 lg:start-6 pointer-events-none select-none flex flex-col items-start drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)]"
         >
           <div className="flex items-baseline gap-1.5 leading-none">
@@ -820,8 +865,12 @@ export const GameHud: React.FC<GameHudProps> = ({
                   backgroundImage: `url(${LETTER_PARCHMENT_URL})`,
                   backgroundSize: 'cover',
                   backgroundPosition: 'center',
+                  ...getUiScaleTransformStyle(sOf('memoryPopup'), startTop),
                 }
-              : { backgroundColor: 'rgba(9, 12, 18, 0.9)' }
+              : {
+                  backgroundColor: 'rgba(9, 12, 18, 0.9)',
+                  ...getUiScaleTransformStyle(sOf('memoryPopup'), startTop),
+                }
           }
         >
           <div
@@ -924,6 +973,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               hintText={ui.skipHint}
               onAdvance={onAdvanceDialogue}
               testId="part1-dialogue-box"
+              scale={sOf('dialogueBox')}
             />
           );
         })()}

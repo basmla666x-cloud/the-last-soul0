@@ -1,3 +1,4 @@
+import { cloneDefaultUiScale, mergeUiScale } from './systems/uiScale';
 import { cloneDefaultTouchLayout, mergeTouchLayout } from './touchLayout';
 import type { GameSettings, GamepadBindings, KeyBindings, SaveSlotData } from './types';
 
@@ -47,6 +48,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   muted: false,
   showTouchControls: 'auto',
   touchLayout: cloneDefaultTouchLayout(),
+  uiScale: cloneDefaultUiScale(),
 };
 
 export function loadSettings(): GameSettings {
@@ -58,6 +60,7 @@ export function loadSettings(): GameSettings {
         bindings: { ...DEFAULT_BINDINGS },
         gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
         touchLayout: cloneDefaultTouchLayout(),
+        uiScale: cloneDefaultUiScale(),
       };
     }
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
@@ -73,6 +76,7 @@ export function loadSettings(): GameSettings {
         ...(parsed.gamepadBindings ?? {}),
       },
       touchLayout: mergeTouchLayout(parsed.touchLayout),
+      uiScale: mergeUiScale(parsed.uiScale),
     };
   } catch {
     return {
@@ -80,6 +84,7 @@ export function loadSettings(): GameSettings {
       bindings: { ...DEFAULT_BINDINGS },
       gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
       touchLayout: cloneDefaultTouchLayout(),
+      uiScale: cloneDefaultUiScale(),
     };
   }
 }

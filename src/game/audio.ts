@@ -23,8 +23,10 @@ export class AudioSystem {
   private activeThemeBus: GainNode | null = null;
 
   private sfxGain: GainNode | null = null;
+  private sfxCompressor: DynamicsCompressorNode | null = null;
   private ambientGain: GainNode | null = null;
   private dialogueGain: GainNode | null = null;
+  private musicDuckFactor = 1;
   private reverbNode: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
 
@@ -77,10 +79,19 @@ export class AudioSystem {
       this.musicWarmthFilter.frequency.value = 3400;
       this.musicWarmthFilter.Q.value = 0.55;
 
+      // Tight protective limiter/compressor on SFX bus so multi-hit combat never clips or muddies
+      this.sfxCompressor = this.ctx.createDynamicsCompressor();
+      this.sfxCompressor.threshold.value = -14;
+      this.sfxCompressor.knee.value = 10;
+      this.sfxCompressor.ratio.value = 4.5;
+      this.sfxCompressor.attack.value = 0.004;
+      this.sfxCompressor.release.value = 0.12;
+
       this.musicWarmthFilter.connect(this.musicCompressor);
       this.musicCompressor.connect(this.musicGain);
       this.musicGain.connect(this.masterGain);
-      this.sfxGain.connect(this.masterGain);
+      this.sfxGain.connect(this.sfxCompressor);
+      this.sfxCompressor.connect(this.masterGain);
       this.ambientGain.connect(this.masterGain);
       this.dialogueGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
@@ -155,7 +166,7 @@ export class AudioSystem {
     const now = this.ctx.currentTime;
     const master = settings.muted ? 0 : settings.masterVolume;
     this.masterGain.gain.setTargetAtTime(master, now, 0.04);
-    this.musicGain.gain.setTargetAtTime(settings.musicVolume, now, 0.06);
+    this.musicGain.gain.setTargetAtTime(settings.musicVolume * this.musicDuckFactor, now, 0.06);
     this.sfxGain.gain.setTargetAtTime(settings.sfxVolume, now, 0.03);
     this.ambientGain.gain.setTargetAtTime(settings.ambientVolume, now, 0.08);
     this.dialogueGain.gain.setTargetAtTime(settings.dialogueVolume, now, 0.03);
@@ -1835,6 +1846,280 @@ export class AudioSystem {
       if (this.reverbSend) g.connect(this.reverbSend);
       osc.start(t);
       osc.stop(t + 0.92);
+    });
+  }
+
+  /** Smoothly attenuates music during dialogue, audio logs, or tense quiet beats. */
+  public duckMusic(active: boolean, level = 0.36): void {
+    this.musicDuckFactor = active ? Math.max(0.1, Math.min(1, level)) : 1;
+    if (!this.ctx || !this.musicGain) return;
+    const now = this.ctx.currentTime;
+    this.musicGain.gain.setTargetAtTime(
+      this.settings.musicVolume * this.musicDuckFactor,
+      now,
+      active ? 0.18 : 0.32
+    );
+  }
+
+  /** Layered enemy impact tailored by material class with subtle pitch/timbre jitter. */
+  public playEnemyHitByClass(
+    enemyClass: 'flesh' | 'armor' | 'spectral' | 'bone' | 'demonic',
+    heavy = false
+  ): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const jitter = 0.9 + Math.random() * 0.2;
+    const gainMul = heavy ? 1.25 : 0.95;
+
+    // 1. Sub-bass impact punch (weight & momentum)
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    const subBase = enemyClass === 'armor' ? 92 : enemyClass === 'bone' ? 120 : enemyClass === 'demonic' ? 76 : 108;
+    sub.frequency.setValueAtTime(subBase * jitter, t);
+    sub.frequency.exponentialRampToValueAtTime(32, t + (heavy ? 0.19 : 0.11));
+    sg.gain.setValueAtTime((heavy ? 0.22 : 0.14) * gainMul, t);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + (heavy ? 0.21 : 0.13));
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
+    sub.start(t);
+    sub.stop(t + 0.24);
+
+    // 2. Material transient layer
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const flt = this.ctx.createBiquadFilter();
+    const ng = this.ctx.createGain();
+    if (enemyClass === 'armor') {
+      flt.type = 'bandpass';
+      flt.frequency.setValueAtTime(2600 * jitter, t);
+      flt.Q.value = 5.5;
+      ng.gain.setValueAtTime(0.18 * gainMul, t);
+      // metallic clang overtone
+      const clang = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      clang.type = 'square';
+      clang.frequency.setValueAtTime(640 * jitter, t);
+      clang.frequency.exponentialRampToValueAtTime(390 * jitter, t + 0.12);
+      cg.gain.setValueAtTime(0.075 * gainMul, t);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      clang.connect(cg);
+      cg.connect(this.sfxGain);
+      if (this.reverbSend) cg.connect(this.reverbSend);
+      clang.start(t);
+      clang.stop(t + 0.16);
+    } else if (enemyClass === 'bone') {
+      flt.type = 'highpass';
+      flt.frequency.setValueAtTime(1650 * jitter, t);
+      ng.gain.setValueAtTime(0.16 * gainMul, t);
+    } else if (enemyClass === 'spectral') {
+      flt.type = 'bandpass';
+      flt.frequency.setValueAtTime(1250 * jitter, t);
+      flt.frequency.exponentialRampToValueAtTime(420, t + 0.18);
+      flt.Q.value = 2.8;
+      ng.gain.setValueAtTime(0.13 * gainMul, t);
+    } else if (enemyClass === 'demonic') {
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(1900 * jitter, t);
+      flt.frequency.exponentialRampToValueAtTime(210, t + 0.22);
+      ng.gain.setValueAtTime(0.22 * gainMul, t);
+    } else {
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(1400 * jitter, t);
+      flt.frequency.exponentialRampToValueAtTime(310, t + 0.11);
+      ng.gain.setValueAtTime(0.16 * gainMul, t);
+    }
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + (heavy ? 0.18 : 0.12));
+    src.connect(flt);
+    flt.connect(ng);
+    ng.connect(this.sfxGain);
+    if (this.reverbSend && (enemyClass === 'spectral' || enemyClass === 'demonic' || heavy)) {
+      ng.connect(this.reverbSend);
+    }
+    src.start(t, Math.random() * 0.4, 0.22);
+  }
+
+  /** Clear windup telegraph cue so the player can read incoming enemy attacks by ear. */
+  public playEnemyTelegraph(enemyClass: 'flesh' | 'armor' | 'spectral' | 'bone' | 'demonic'): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = enemyClass === 'demonic' ? 'sawtooth' : enemyClass === 'spectral' ? 'sine' : 'triangle';
+    const startF = enemyClass === 'demonic' ? 145 : enemyClass === 'armor' ? 210 : enemyClass === 'spectral' ? 560 : 320;
+    const endF = enemyClass === 'spectral' ? 880 : startF * 1.48;
+    osc.frequency.setValueAtTime(startF, t);
+    osc.frequency.exponentialRampToValueAtTime(endF, t + 0.22);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.055, t + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    if (this.reverbSend) g.connect(this.reverbSend);
+    osc.start(t);
+    osc.stop(t + 0.28);
+  }
+
+  /** Distinct collapse/shatter/dissolve audio when an enemy falls. */
+  public playEnemyDeath(enemyClass: 'flesh' | 'armor' | 'spectral' | 'bone' | 'demonic'): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = enemyClass === 'spectral' ? 'sine' : 'sawtooth';
+    osc.frequency.setValueAtTime(enemyClass === 'demonic' ? 160 : enemyClass === 'spectral' ? 420 : 195, t);
+    osc.frequency.exponentialRampToValueAtTime(enemyClass === 'demonic' ? 34 : 52, t + 0.44);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(enemyClass === 'bone' ? 2200 : 950, t);
+    lp.frequency.exponentialRampToValueAtTime(140, t + 0.42);
+    g.gain.setValueAtTime(0.11, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.46);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxGain);
+    if (this.reverbSend) g.connect(this.reverbSend);
+    osc.start(t);
+    osc.stop(t + 0.48);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const ng = this.ctx.createGain();
+    const nf = this.ctx.createBiquadFilter();
+    nf.type = enemyClass === 'bone' ? 'bandpass' : 'lowpass';
+    nf.frequency.setValueAtTime(enemyClass === 'bone' ? 1750 : 720, t);
+    ng.gain.setValueAtTime(0.12, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+    src.connect(nf);
+    nf.connect(ng);
+    ng.connect(this.sfxGain);
+    if (this.reverbSend) ng.connect(this.reverbSend);
+    src.start(t, Math.random() * 0.4, 0.38);
+  }
+
+  /** Demonic acolyte raising Lucifer's Staff to etch a rotating pentagram seal. */
+  public playAcolytePentagramCharge(): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    [110, 155.56, 220].forEach((freq) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      lp.type = 'bandpass';
+      lp.frequency.setValueAtTime(280, t);
+      lp.frequency.exponentialRampToValueAtTime(1600, t + 0.65);
+      lp.Q.value = 2.4;
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.09, t + 0.68);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.045, t + 0.42);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.72);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(t);
+      osc.stop(t + 0.74);
+    });
+  }
+
+  /** Erupting demonic pentagram pillar slam (slightly distinct from hero's judgment bell). */
+  public playAcolytePentagramBlast(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118, t);
+    sub.frequency.exponentialRampToValueAtTime(30, t + 0.48);
+    sg.gain.setValueAtTime(0.24, t);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.56);
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
+    sub.start(t);
+    sub.stop(t + 0.58);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2400, t);
+    lp.frequency.exponentialRampToValueAtTime(180, t + 0.52);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.2, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.58);
+    src.connect(lp);
+    lp.connect(ng);
+    ng.connect(this.sfxGain);
+    if (this.reverbSend) ng.connect(this.reverbSend);
+    src.start(t, Math.random() * 0.3, 0.62);
+  }
+
+  /** Heavy cathedral bell + sub-drop when a boss shifts phases. */
+  public playBossPhaseShift(): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    [82.41, 123.47, 246.94].forEach((freq, i) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = i === 0 ? 'sawtooth' : 'triangle';
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(i === 0 ? 340 : 1200, t);
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.96, t + 1.05);
+      g.gain.setValueAtTime(i === 0 ? 0.14 : 0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.18);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(t);
+      osc.stop(t + 1.2);
+    });
+  }
+
+  /** Shattering crates, urns, or cursed reliquaries. */
+  public playPropShatter(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1100 + Math.random() * 500, t);
+    bp.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(t, Math.random() * 0.4, 0.22);
+  }
+
+  /** Distinct chime for crimson Soul Energy orbs vs cool healing Soul orbs. */
+  public playSoulOrbPickup(isRedEnergy: boolean): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const notes = isRedEnergy ? [330, 494, 660] : [523.25, 659.25, 783.99];
+    notes.forEach((f, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = isRedEnergy ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f * (0.96 + Math.random() * 0.08), t + idx * 0.032);
+      g.gain.setValueAtTime(0.0001, t + idx * 0.032);
+      g.gain.linearRampToValueAtTime(isRedEnergy ? 0.075 : 0.06, t + idx * 0.032 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.032 + 0.24);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(t + idx * 0.032);
+      osc.stop(t + idx * 0.032 + 0.26);
     });
   }
 

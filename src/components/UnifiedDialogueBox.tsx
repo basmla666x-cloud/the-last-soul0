@@ -22,6 +22,7 @@ interface UnifiedDialogueBoxProps {
   onAdvance: () => void;
   onSkip?: () => void;
   testId?: string;
+  scale?: number;
 }
 
 /**
@@ -46,6 +47,7 @@ export const UnifiedDialogueBox: React.FC<UnifiedDialogueBoxProps> = ({
   onAdvance,
   onSkip,
   testId = 'unified-dialogue-box',
+  scale = 1,
 }) => {
   const isRtl = lang === 'ar';
   const defaultHint = isRtl
@@ -66,6 +68,8 @@ export const UnifiedDialogueBox: React.FC<UnifiedDialogueBoxProps> = ({
           'linear-gradient(180deg, rgba(11, 14, 21, 0.94) 0%, rgba(6, 8, 13, 0.98) 100%)',
         borderColor: `${speakerColor}58`,
         boxShadow: '0 10px 32px rgba(0,0,0,0.72)',
+        transform: Math.abs(scale - 1) > 0.001 ? `scale(${scale})` : undefined,
+        transformOrigin: 'bottom center',
       }}
     >
       {/* Ornate gothic corner brackets (matches Part I signature aesthetic) */}

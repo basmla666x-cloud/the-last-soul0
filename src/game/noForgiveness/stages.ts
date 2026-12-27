@@ -846,6 +846,251 @@ export const NF_STAGES: Record<SecretStageId, NfStageDef> = {
   },
 };
 
+// === PART II WORLD RECONSTRUCTION & EXPANSION BLUEPRINTS ===
+// Enriches all 8 Part II stages with curated gothic-demonic props, destructible reliquaries,
+// rare Soul/Thermal chests, secret elevated alcoves, and Lucifer's Staff acolytes / warped creatures.
+(function enrichPartTwoStages() {
+  const s1 = NF_STAGES.nf_awakening;
+  s1.props = [
+    { id: 's1_p1', kind: 'saint_statue', x: 260, y: G, scale: 1.15 },
+    { id: 's1_p2', kind: 'crimson_banner', x: 420, y: G - 220, scale: 1.0 },
+    { id: 's1_p3', kind: 'ritual_brazier', x: 640, y: G, scale: 0.9 },
+    { id: 's1_p4', kind: 'gibbet_cage', x: 960, y: 120, scale: 0.95 },
+    { id: 's1_p5', kind: 'reliquary_shrine', x: 1320, y: G, scale: 1.05 },
+    { id: 's1_p6', kind: 'bone_arch', x: 1680, y: G, scale: 1.25 },
+    { id: 's1_p7', kind: 'swaying_chain', x: 1840, y: 0, scale: 1 },
+    { id: 's1_p8', kind: 'soul_furnace', x: 2040, y: G, scale: 1.05 },
+    { id: 's1_p9', kind: 'crimson_banner', x: 2290, y: G - 220, scale: 1.0 },
+    { id: 's1_p10', kind: 'sacrificial_altar', x: 2490, y: G, scale: 1.0 },
+    { id: 's1_p11', kind: 'torch', x: 520, y: G, scale: 1.0 },
+    { id: 's1_p12', kind: 'torch', x: 1480, y: G, scale: 1.0 },
+    { id: 's1_p13', kind: 'infernal_gate', x: s1.exitX, y: G, scale: 1.18 },
+  ];
+  s1.platforms.push(
+    { x: 1520, y: 420, w: 190, h: 16, kind: 'stone', oneWay: true },
+    { x: 1790, y: 350, w: 180, h: 16, kind: 'stone', oneWay: true }
+  );
+  s1.secretRooms = [{ id: 's1_sec', x: 1790, y: 275, w: 180, h: 75 }];
+  s1.chests = [
+    { id: 's1_ch_thermal', x: 1880, y: 350, thermal: true, souls: 6, redEnergy: 45 },
+  ];
+  s1.destructibles = [
+    { id: 's1_d1', x: 760, y: G, kind: 'urn', soulDrop: 2, redEnergyDrop: 18 },
+    { id: 's1_d2', x: 1590, y: G, kind: 'reliquary', soulDrop: 3, redEnergyDrop: 22 },
+  ];
+  s1.enemies.push(
+    { id: 's1_e_bone', kind: 'bone_crawler', x: 1740, y: G - 48, patrolMinX: 1520, patrolMaxX: 1960 },
+    { id: 's1_e_wing', kind: 'winged_horror', x: 2140, y: G - 185, patrolMinX: 1900, patrolMaxX: 2360 }
+  );
+
+  const s2 = NF_STAGES.nf_left_behind;
+  s2.props = [
+    { id: 's2_p1', kind: 'bone_arch', x: 300, y: G, scale: 1.25 },
+    { id: 's2_p2', kind: 'saint_statue', x: 640, y: G, scale: 1.1 },
+    { id: 's2_p3', kind: 'gibbet_cage', x: 880, y: 110, scale: 0.9 },
+    { id: 's2_p4', kind: 'ritual_brazier', x: 1080, y: G, scale: 0.92 },
+    { id: 's2_p5', kind: 'crimson_banner', x: 1360, y: G - 230, scale: 1.05 },
+    { id: 's2_p6', kind: 'reliquary_shrine', x: 1780, y: G, scale: 1.0 },
+    { id: 's2_p7', kind: 'soul_furnace', x: 2140, y: G, scale: 1.05 },
+    { id: 's2_p8', kind: 'sacrificial_altar', x: 2560, y: G, scale: 1.0 },
+    { id: 's2_p9', kind: 'swaying_chain', x: 2220, y: 0, scale: 1 },
+    { id: 's2_p10', kind: 'torch', x: 480, y: G, scale: 1.0 },
+    { id: 's2_p11', kind: 'torch', x: 1580, y: G, scale: 1.0 },
+    { id: 's2_p12', kind: 'infernal_gate', x: s2.exitX, y: G, scale: 1.2 },
+  ];
+  s2.platforms.push(
+    { x: 1220, y: 425, w: 190, h: 16, kind: 'catwalk', oneWay: true },
+    { x: 1960, y: 355, w: 200, h: 16, kind: 'stone', oneWay: true }
+  );
+  s2.secretRooms = [{ id: 's2_sec', x: 1960, y: 280, w: 200, h: 75 }];
+  s2.chests = [
+    { id: 's2_ch_soul', x: 2060, y: 355, thermal: false, souls: 8, redEnergy: 30 },
+  ];
+  s2.destructibles = [
+    { id: 's2_d1', x: 960, y: G, kind: 'crate', soulDrop: 2, redEnergyDrop: 16 },
+    { id: 's2_d2', x: 2340, y: G, kind: 'urn', soulDrop: 3, redEnergyDrop: 24 },
+  ];
+  s2.enemies.push(
+    { id: 's2_e_aco', kind: 'lucifer_acolyte', x: 1980, y: G - 76, patrolMinX: 1760, patrolMaxX: 2240 },
+    { id: 's2_e_wing', kind: 'winged_horror', x: 1480, y: G - 190, patrolMinX: 1220, patrolMaxX: 1780 }
+  );
+
+  const s3 = NF_STAGES.nf_no_escape;
+  s3.props = [
+    { id: 's3_p1', kind: 'gibbet_cage', x: 380, y: 100, scale: 1.0 },
+    { id: 's3_p2', kind: 'gibbet_cage', x: 920, y: 120, scale: 0.92 },
+    { id: 's3_p3', kind: 'sacrificial_altar', x: 640, y: G, scale: 1.0 },
+    { id: 's3_p4', kind: 'bone_arch', x: 1260, y: G, scale: 1.25 },
+    { id: 's3_p5', kind: 'ritual_brazier', x: 1520, y: G, scale: 0.95 },
+    { id: 's3_p6', kind: 'soul_furnace', x: 1920, y: G, scale: 1.1 },
+    { id: 's3_p7', kind: 'crimson_banner', x: 2240, y: G - 240, scale: 1.1 },
+    { id: 's3_p8', kind: 'saint_statue', x: 2480, y: G, scale: 1.15 },
+    { id: 's3_p9', kind: 'swaying_chain', x: 1120, y: 0, scale: 1 },
+    { id: 's3_p10', kind: 'swaying_chain', x: 2040, y: 0, scale: 1 },
+    { id: 's3_p11', kind: 'torch', x: 800, y: G, scale: 1.0 },
+    { id: 's3_p12', kind: 'infernal_gate', x: s3.exitX, y: G, scale: 1.2 },
+  ];
+  s3.platforms.push(
+    { x: 1460, y: 360, w: 210, h: 16, kind: 'steel', oneWay: true }
+  );
+  s3.secretRooms = [{ id: 's3_sec', x: 1460, y: 285, w: 210, h: 75 }];
+  s3.chests = [
+    { id: 's3_ch_thermal', x: 1565, y: 360, thermal: true, souls: 8, redEnergy: 50 },
+  ];
+  s3.destructibles = [
+    { id: 's3_d1', x: 1020, y: G, kind: 'reliquary', soulDrop: 3, redEnergyDrop: 25 },
+    { id: 's3_d2', x: 2100, y: G, kind: 'crate', soulDrop: 2, redEnergyDrop: 20 },
+  ];
+  s3.enemies.push(
+    { id: 's3_e_aco', kind: 'lucifer_acolyte', x: 1680, y: G - 76, patrolMinX: 1460, patrolMaxX: 1920 },
+    { id: 's3_e_bone', kind: 'bone_crawler', x: 1180, y: G - 48, patrolMinX: 980, patrolMaxX: 1380 }
+  );
+
+  const s4 = NF_STAGES.nf_child;
+  s4.props = [
+    { id: 's4_p1', kind: 'reliquary_shrine', x: 340, y: G, scale: 1.05 },
+    { id: 's4_p2', kind: 'crimson_banner', x: 740, y: G - 230, scale: 1.05 },
+    { id: 's4_p3', kind: 'saint_statue', x: 1040, y: G, scale: 1.1 },
+    { id: 's4_p4', kind: 'ritual_brazier', x: 1380, y: G, scale: 0.9 },
+    { id: 's4_p5', kind: 'bone_arch', x: 1860, y: G, scale: 1.2 },
+    { id: 's4_p6', kind: 'gibbet_cage', x: 2120, y: 120, scale: 0.9 },
+    { id: 's4_p7', kind: 'soul_furnace', x: 2380, y: G, scale: 1.0 },
+    { id: 's4_p8', kind: 'torch', x: 580, y: G, scale: 1.0 },
+    { id: 's4_p9', kind: 'torch', x: 1680, y: G, scale: 1.0 },
+    { id: 's4_p10', kind: 'infernal_gate', x: s4.exitX, y: G, scale: 1.2 },
+  ];
+  s4.platforms.push(
+    { x: 1160, y: 360, w: 190, h: 16, kind: 'wood', oneWay: true }
+  );
+  s4.secretRooms = [{ id: 's4_sec', x: 1160, y: 285, w: 190, h: 75 }];
+  s4.chests = [
+    { id: 's4_ch_soul', x: 1255, y: 360, thermal: false, souls: 9, redEnergy: 35 },
+  ];
+  s4.destructibles = [
+    { id: 's4_d1', x: 860, y: G, kind: 'urn', soulDrop: 2, redEnergyDrop: 18 },
+    { id: 's4_d2', x: 1980, y: G, kind: 'reliquary', soulDrop: 3, redEnergyDrop: 24 },
+  ];
+  s4.enemies.push(
+    { id: 's4_e_wing', kind: 'winged_horror', x: 1460, y: G - 180, patrolMinX: 1160, patrolMaxX: 1780 },
+    { id: 's4_e_bone', kind: 'bone_crawler', x: 2220, y: G - 48, patrolMinX: 1960, patrolMaxX: 2460 }
+  );
+
+  const s5 = NF_STAGES.nf_created;
+  s5.props = [
+    { id: 's5_p1', kind: 'soul_furnace', x: 360, y: G, scale: 1.12 },
+    { id: 's5_p2', kind: 'ritual_brazier', x: 760, y: G, scale: 0.96 },
+    { id: 's5_p3', kind: 'gibbet_cage', x: 1080, y: 95, scale: 1.0 },
+    { id: 's5_p4', kind: 'swaying_chain', x: 1280, y: 0, scale: 1 },
+    { id: 's5_p5', kind: 'bone_arch', x: 1620, y: G, scale: 1.25 },
+    { id: 's5_p6', kind: 'sacrificial_altar', x: 2040, y: G, scale: 1.05 },
+    { id: 's5_p7', kind: 'soul_furnace', x: 2340, y: G, scale: 1.12 },
+    { id: 's5_p8', kind: 'crimson_banner', x: 2640, y: G - 230, scale: 1.05 },
+    { id: 's5_p9', kind: 'torch', x: 1440, y: G, scale: 1.0 },
+    { id: 's5_p10', kind: 'infernal_gate', x: s5.exitX, y: G, scale: 1.2 },
+  ];
+  s5.platforms.push(
+    { x: 1840, y: 355, w: 200, h: 16, kind: 'steel', oneWay: true }
+  );
+  s5.secretRooms = [{ id: 's5_sec', x: 1840, y: 280, w: 200, h: 75 }];
+  s5.chests = [
+    { id: 's5_ch_thermal', x: 1940, y: 355, thermal: true, souls: 9, redEnergy: 55 },
+  ];
+  s5.destructibles = [
+    { id: 's5_d1', x: 940, y: G, kind: 'crate', soulDrop: 2, redEnergyDrop: 22 },
+    { id: 's5_d2', x: 2180, y: G, kind: 'reliquary', soulDrop: 4, redEnergyDrop: 28 },
+  ];
+  s5.enemies.push(
+    { id: 's5_e_aco', kind: 'lucifer_acolyte', x: 1880, y: G - 76, patrolMinX: 1650, patrolMaxX: 2150 },
+    { id: 's5_e_wing', kind: 'winged_horror', x: 1220, y: G - 200, patrolMinX: 960, patrolMaxX: 1520 }
+  );
+
+  const s6 = NF_STAGES.nf_drowned;
+  s6.props = [
+    { id: 's6_p1', kind: 'saint_statue', x: 320, y: G, scale: 1.15 },
+    { id: 's6_p2', kind: 'bone_arch', x: 780, y: G, scale: 1.25 },
+    { id: 's6_p3', kind: 'reliquary_shrine', x: 1180, y: G, scale: 1.05 },
+    { id: 's6_p4', kind: 'gibbet_cage', x: 1560, y: 110, scale: 0.95 },
+    { id: 's6_p5', kind: 'ritual_brazier', x: 1920, y: G, scale: 0.92 },
+    { id: 's6_p6', kind: 'swaying_chain', x: 2140, y: 0, scale: 1 },
+    { id: 's6_p7', kind: 'sacrificial_altar', x: 2380, y: G, scale: 1.05 },
+    { id: 's6_p8', kind: 'torch', x: 640, y: G, scale: 1.0 },
+    { id: 's6_p9', kind: 'torch', x: 1740, y: G, scale: 1.0 },
+    { id: 's6_p10', kind: 'infernal_gate', x: s6.exitX, y: G, scale: 1.2 },
+  ];
+  s6.platforms.push(
+    { x: 1520, y: 360, w: 190, h: 16, kind: 'stone', oneWay: true }
+  );
+  s6.secretRooms = [{ id: 's6_sec', x: 1520, y: 285, w: 190, h: 75 }];
+  s6.chests = [
+    { id: 's6_ch_soul', x: 1615, y: 360, thermal: false, souls: 10, redEnergy: 40 },
+  ];
+  s6.destructibles = [
+    { id: 's6_d1', x: 960, y: G, kind: 'urn', soulDrop: 3, redEnergyDrop: 22 },
+    { id: 's6_d2', x: 2100, y: G, kind: 'reliquary', soulDrop: 3, redEnergyDrop: 26 },
+  ];
+  s6.enemies.push(
+    { id: 's6_e_bone', kind: 'bone_crawler', x: 1380, y: G - 48, patrolMinX: 1120, patrolMaxX: 1680 },
+    { id: 's6_e_aco', kind: 'lucifer_acolyte', x: 2240, y: G - 76, patrolMinX: 1980, patrolMaxX: 2500 }
+  );
+
+  const s7 = NF_STAGES.nf_everyone;
+  s7.props = [
+    { id: 's7_p1', kind: 'bone_arch', x: 420, y: G, scale: 1.22 },
+    { id: 's7_p2', kind: 'saint_statue', x: 880, y: G, scale: 1.15 },
+    { id: 's7_p3', kind: 'crimson_banner', x: 1220, y: G - 235, scale: 1.05 },
+    { id: 's7_p4', kind: 'ritual_brazier', x: 1560, y: G, scale: 0.94 },
+    { id: 's7_p5', kind: 'reliquary_shrine', x: 1890, y: G, scale: 1.05 },
+    { id: 's7_p6', kind: 'soul_furnace', x: 2180, y: G, scale: 1.08 },
+    { id: 's7_p7', kind: 'sacrificial_altar', x: 2620, y: G, scale: 1.05 },
+    { id: 's7_p8', kind: 'gibbet_cage', x: 2880, y: 110, scale: 0.95 },
+    { id: 's7_p9', kind: 'crimson_banner', x: 3180, y: G - 235, scale: 1.1 },
+    { id: 's7_p10', kind: 'infernal_gate', x: s7.exitX, y: G, scale: 1.22 },
+  ];
+  s7.platforms.push(
+    { x: 1420, y: 355, w: 210, h: 16, kind: 'stone', oneWay: true }
+  );
+  s7.secretRooms = [{ id: 's7_sec', x: 1420, y: 280, w: 210, h: 75 }];
+  s7.chests = [
+    { id: 's7_ch_thermal', x: 1525, y: 355, thermal: true, souls: 10, redEnergy: 60 },
+  ];
+  s7.destructibles = [
+    { id: 's7_d1', x: 1080, y: G, kind: 'reliquary', soulDrop: 3, redEnergyDrop: 24 },
+    { id: 's7_d2', x: 2040, y: G, kind: 'urn', soulDrop: 3, redEnergyDrop: 24 },
+  ];
+  s7.enemies.push(
+    { id: 's7_e_aco', kind: 'lucifer_acolyte', x: 1760, y: G - 76, patrolMinX: 1520, patrolMaxX: 2020 },
+    { id: 's7_e_wing', kind: 'winged_horror', x: 1180, y: G - 195, patrolMinX: 900, patrolMaxX: 1480 },
+    { id: 's7_e_bone', kind: 'bone_crawler', x: 2100, y: G - 48, patrolMinX: 1860, patrolMaxX: 2290 }
+  );
+
+  const s8 = NF_STAGES.nf_no_forgiveness;
+  s8.props = [
+    { id: 's8_p1', kind: 'bone_arch', x: 280, y: G, scale: 1.25 },
+    { id: 's8_p2', kind: 'crimson_banner', x: 460, y: G - 250, scale: 1.15 },
+    { id: 's8_p3', kind: 'saint_statue', x: 690, y: G, scale: 1.2 },
+    { id: 's8_p4', kind: 'ritual_brazier', x: 860, y: 472, scale: 0.9 },
+    { id: 's8_p5', kind: 'reliquary_shrine', x: 1080, y: 432, scale: 1.0 },
+    { id: 's8_p6', kind: 'ritual_brazier', x: 1270, y: 472, scale: 0.9 },
+    { id: 's8_p7', kind: 'sacrificial_altar', x: 1500, y: G, scale: 1.1 },
+    { id: 's8_p8', kind: 'crimson_banner', x: 1880, y: G - 260, scale: 1.18 },
+    { id: 's8_p9', kind: 'gibbet_cage', x: 2060, y: 100, scale: 0.95 },
+    { id: 's8_p10', kind: 'crimson_banner', x: 2480, y: G - 260, scale: 1.18 },
+    { id: 's8_p11', kind: 'soul_furnace', x: 2740, y: G, scale: 1.12 },
+    { id: 's8_p12', kind: 'swaying_chain', x: 2340, y: 0, scale: 1 },
+    { id: 's8_p13', kind: 'infernal_gate', x: s8.exitX, y: G, scale: 1.26 },
+  ];
+  s8.secretRooms = [{ id: 's8_sec', x: 990, y: 357, w: 180, h: 75 }];
+  s8.chests = [
+    { id: 's8_ch_thermal', x: 1080, y: 432, thermal: true, souls: 12, redEnergy: 70 },
+  ];
+  s8.destructibles = [
+    { id: 's8_d1', x: 1380, y: G, kind: 'reliquary', soulDrop: 4, redEnergyDrop: 30 },
+  ];
+  s8.enemies.push(
+    { id: 's8_e_aco', kind: 'lucifer_acolyte', x: 1420, y: G - 76, patrolMinX: 1240, patrolMaxX: 1600 }
+  );
+})();
+
 export const NF_STAGES_LIST: NfStageDef[] = [
   NF_STAGES.nf_awakening,
   NF_STAGES.nf_left_behind,
