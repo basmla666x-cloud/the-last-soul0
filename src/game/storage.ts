@@ -1,3 +1,4 @@
+import { mergeHudLayout } from './systems/hudLayout';
 import { cloneDefaultUiScale, mergeUiScale } from './systems/uiScale';
 import { cloneDefaultTouchLayout, mergeTouchLayout } from './touchLayout';
 import type { GameSettings, GamepadBindings, KeyBindings, SaveSlotData } from './types';
@@ -77,6 +78,7 @@ export function loadSettings(): GameSettings {
       },
       touchLayout: mergeTouchLayout(parsed.touchLayout),
       uiScale: mergeUiScale(parsed.uiScale),
+      hudLayout: mergeHudLayout(parsed.hudLayout),
     };
   } catch {
     return {

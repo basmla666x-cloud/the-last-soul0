@@ -121,7 +121,6 @@ test('T23: Part II NoForgivenessView and SettingsModal expose full HUD parity an
 
   const overlays = fs.readFileSync(path.join(ROOT, 'src/components/Overlays.tsx'), 'utf8');
   assert.ok(overlays.includes('ui-customization-section'));
-  assert.ok(overlays.includes('ui-scale-preview'));
-  assert.ok(overlays.includes('ui-scale-reset-btn'));
-  assert.ok(overlays.includes('ui-scale-slider-'));
+  assert.ok(overlays.includes('open-hud-editor-btn'));
+  assert.ok(overlays.includes('onOpenHudEditor'));
 });

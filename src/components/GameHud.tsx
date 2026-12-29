@@ -8,10 +8,10 @@ import { UnifiedDialogueBox } from './UnifiedDialogueBox';
 import {
   getEffectiveUiScale,
   getHudTransformOrigin,
-  getUiScaleTransformStyle,
   type UiElementKey,
   type UiScaleConfig,
 } from '../game/systems/uiScale';
+import { getHudCustomPlacementStyle, type HudLayoutConfig } from '../game/systems/hudLayout';
 import type { HudSnapshot, Language, WeaponId } from '../game/types';
 
 interface GameHudProps {
@@ -28,6 +28,7 @@ interface GameHudProps {
   onSkipIntro?: () => void;
   onDismissChestPopup?: () => void;
   uiScale?: Partial<UiScaleConfig>;
+  hudLayout?: HudLayoutConfig;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
@@ -44,6 +45,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onSkipIntro,
   onDismissChestPopup,
   uiScale,
+  hudLayout,
 }) => {
   const ui = UI_STRINGS[lang];
   const isRtl = lang === 'ar';
@@ -57,6 +59,8 @@ export const GameHud: React.FC<GameHudProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const sOf = (k: UiElementKey) => getEffectiveUiScale(k, uiScale, viewport.w, viewport.h);
+  const posOf = (k: UiElementKey, origin: string) =>
+    getHudCustomPlacementStyle(k, hudLayout, sOf(k), origin);
   const startTop = getHudTransformOrigin('start', 'top', isRtl);
   const endTop = getHudTransformOrigin('end', 'top', isRtl);
   const [weaponUrls, setWeaponUrls] = useState<Partial<Record<WeaponId, string>>>(
@@ -229,7 +233,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           {/* Transparent side-profile Hero bust portrait */}
           <div
             data-testid="hud-portrait-wrap"
-            style={getUiScaleTransformStyle(sOf('portrait'), startTop)}
+            style={posOf('portrait', startTop)}
             className="relative w-12 h-12 lg:w-16 lg:h-16 shrink-0 flex items-end justify-center overflow-visible"
           >
             {heroPortraitUrl ? (
@@ -257,7 +261,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           <div className="flex flex-col gap-1 min-w-[138px] lg:min-w-[178px] pt-0.5">
             {/* HP bar */}
-            <div style={getUiScaleTransformStyle(sOf('healthBar'), startTop)} className="flex flex-col gap-1">
+            <div style={posOf('healthBar', startTop)} className="flex flex-col gap-1">
               <div className="flex items-baseline justify-between gap-2 leading-none">
                 <span className="text-[9px] lg:text-[10px] tracking-[0.14em] text-[#e0d8c8] font-medium">
                   {ui.hpLabel}
@@ -303,7 +307,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               const infReady = Boolean(hud.infernalReady);
               return (
                 <>
-                  <div style={getUiScaleTransformStyle(sOf('soulEnergyBar'), startTop)} className="flex flex-col gap-0.5">
+                  <div style={posOf('soulEnergyBar', startTop)} className="flex flex-col gap-0.5">
                   <div className="flex items-baseline justify-between gap-2 leading-none pt-0.5">
                     <span
                       className={`text-[9px] lg:text-[10px] tracking-[0.12em] font-medium flex items-center gap-1 ${
@@ -366,7 +370,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
                   {/* Collected Souls (cyan/blue HP-restoring soul inventory) + Parry & Mend cues */}
                   <div
-                    style={getUiScaleTransformStyle(sOf('soulsCounter'), startTop)}
+                    style={posOf('soulsCounter', startTop)}
                     className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-mono tabular-nums pointer-events-auto leading-none"
                   >
                     <div className="flex items-center gap-1 text-[#b8dffb]" data-testid="hud-souls-count">
@@ -410,7 +414,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   </div>
 
                   {/* Direct Tap-to-Switch Real-Art Weapon Icons (transparent floating slots) */}
-                  <div style={getUiScaleTransformStyle(sOf('weaponsBar'), startTop)} className="flex flex-col gap-0.5">
+                  <div style={posOf('weaponsBar', startTop)} className="flex flex-col gap-0.5">
                   <div
                     className="flex items-center gap-1.5 pt-1 pointer-events-auto"
                     aria-label={isRtl ? 'الأسلحة' : 'Weapons'}
@@ -536,7 +540,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* Center quiet objective text + Compact Stage Bar + Seal Gate puzzle rune pips */}
         <div
-          style={getUiScaleTransformStyle(sOf('hudExtras'), 'top center')}
+          style={posOf('hudExtras', 'top center')}
           className="hidden sm:flex flex-col items-center gap-1.5 pt-1 text-center shrink-0"
         >
           {hud.stageMap && hud.mode === 'playing' && (
@@ -736,7 +740,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             tabIndex={-1}
             data-testid="hud-bag-btn"
-            style={{ backgroundColor: 'rgba(9, 11, 15, 0.35)', ...getUiScaleTransformStyle(sOf('bagButton'), endTop) }}
+            style={{ backgroundColor: 'rgba(9, 11, 15, 0.35)', ...posOf('bagButton', endTop) }}
             onClick={(e) => {
               e.stopPropagation();
               e.currentTarget.blur();
@@ -749,7 +753,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             <Backpack className="w-4 h-4" />
           </button>
           <div
-            style={getUiScaleTransformStyle(sOf('utilityButtons'), endTop)}
+            style={posOf('utilityButtons', endTop)}
             className="flex items-center gap-1.5"
           >
             <button
@@ -807,7 +811,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {hud.toastText && (
         <div
           className="fixed top-20 end-5 text-xs tracking-wide text-[#e8d9b8] px-3 py-1.5 border border-[#c9b99b]/25 animate-subtle-in"
-          style={{ backgroundColor: 'rgba(10, 12, 16, 0.84)', ...getUiScaleTransformStyle(sOf('toastBox'), endTop) }}
+          style={{ backgroundColor: 'rgba(10, 12, 16, 0.84)', ...posOf('toastBox', endTop) }}
         >
           {hud.toastText}
         </div>
@@ -817,7 +821,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {hud.mode === 'playing' && (hud.comboCount ?? 0) >= 2 && (
         <div
           data-testid="hud-combo-badge"
-          style={getUiScaleTransformStyle(sOf('hudExtras'), startTop)}
+          style={posOf('hudExtras', startTop)}
           className="fixed top-28 lg:top-32 start-4 lg:start-6 pointer-events-none select-none flex flex-col items-start drop-shadow-[0_2px_6px_rgba(0,0,0,0.92)]"
         >
           <div className="flex items-baseline gap-1.5 leading-none">
@@ -865,11 +869,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                   backgroundImage: `url(${LETTER_PARCHMENT_URL})`,
                   backgroundSize: 'cover',
                   backgroundPosition: 'center',
-                  ...getUiScaleTransformStyle(sOf('memoryPopup'), startTop),
+                  ...posOf('memoryPopup', startTop),
                 }
               : {
                   backgroundColor: 'rgba(9, 12, 18, 0.9)',
-                  ...getUiScaleTransformStyle(sOf('memoryPopup'), startTop),
+                  ...posOf('memoryPopup', startTop),
                 }
           }
         >
@@ -962,6 +966,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               ? heroPortraitUrl
               : undefined;
           return (
+            <div style={hudLayout?.dialogueBox ? posOf('dialogueBox', 'bottom center') : undefined} className={hudLayout?.dialogueBox ? 'w-full max-w-3xl pointer-events-auto' : 'contents'}>
             <UnifiedDialogueBox
               speaker={ui.speakers[hud.dialogue.speaker] ?? ''}
               speakerColor={accent}
@@ -973,8 +978,9 @@ export const GameHud: React.FC<GameHudProps> = ({
               hintText={ui.skipHint}
               onAdvance={onAdvanceDialogue}
               testId="part1-dialogue-box"
-              scale={sOf('dialogueBox')}
+              scale={hudLayout?.dialogueBox ? 1 : sOf('dialogueBox')}
             />
+            </div>
           );
         })()}
       </div>

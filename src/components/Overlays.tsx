@@ -13,16 +13,7 @@ import {
   getMostRecentSave,
   loadAllSaveSlots,
 } from '../game/storage';
-import {
-  UI_SCALE_MAX,
-  UI_SCALE_META,
-  UI_SCALE_MIN,
-  UI_SCALE_STEP,
-  cloneDefaultUiScale,
-  getUiScaleLabel,
-  mergeUiScale,
-  type UiElementKey,
-} from '../game/systems/uiScale';
+import { cloneDefaultUiScale } from '../game/systems/uiScale';
 import type {
   DialogueSpeed,
   GameSettings,
@@ -146,7 +137,8 @@ export const TitleMenu: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 flex flex-col justify-between p-4 sm:p-6 lg:px-16 lg:py-7 pointer-events-none select-none overflow-hidden"
+      data-testid="title-menu-root"
+      className="fixed inset-0 flex flex-col justify-between gap-2 sm:gap-3 [@media(max-height:640px)]:gap-1 p-3 sm:p-5 [@media(max-height:640px)]:py-2.5 lg:px-14 lg:py-6 [@media(max-height:640px)]:lg:py-3 pointer-events-auto select-none overflow-y-auto overflow-x-hidden min-h-[100dvh]"
       dir={isRtl ? 'rtl' : 'ltr'}
     >
       {/* Subtle dark gothic red-rain backdrop transform once NO FORGIVENESS is unlocked */}
@@ -201,7 +193,7 @@ export const TitleMenu: React.FC<{
       </div>
 
       {/* Top edge bar: subtle unboxed language toggle */}
-      <div className="relative z-10 flex items-center justify-end w-full pointer-events-auto">
+      <div className="relative z-10 flex items-center justify-end w-full pointer-events-auto shrink-0">
         {onChangeLanguage && (
           <div className="flex items-center gap-3 text-xs tracking-[0.12em]">
             <button
@@ -231,31 +223,32 @@ export const TitleMenu: React.FC<{
         )}
       </div>
 
-      {/* Monumental lockup + console-navigable menu (centered for Arabic, asymmetric left for English) */}
+      {/* Monumental lockup + console-navigable menu (centered for Arabic, asymmetric left for English; compact 2-col on landscape phones) */}
       <div
         data-menu-scope="true"
-        className={`relative z-10 max-w-lg pointer-events-auto flex flex-col gap-2.5 sm:gap-3 lg:gap-3.5 animate-subtle-in ${
+        className={`relative z-10 w-full max-w-lg [@media(max-height:500px)]:max-w-3xl my-auto pointer-events-auto flex flex-col gap-1.5 sm:gap-2.5 [@media(max-height:640px)]:gap-1.5 lg:gap-3 animate-subtle-in ${
           isRtl ? 'self-center items-center text-center' : 'items-start'
         }`}
       >
         <div
-          className={`flex flex-col gap-1 lg:gap-1.5 ${
+          className={`flex flex-col gap-0.5 sm:gap-1 [@media(max-height:500px)]:gap-0 max-w-full ${
             isRtl ? 'items-center text-center' : 'items-start'
           }`}
         >
-          {/* Hanging cathedral soul-lantern emblem */}
+          {/* Hanging cathedral soul-lantern emblem (fluid height so short screens never clip) */}
           <GothicTitleEmblem
-            className={`w-16 h-16 sm:w-20 sm:h-20 lg:w-[88px] lg:h-[88px] -mb-1 ${
+            className={`w-[clamp(30px,7.5vh,76px)] h-[clamp(30px,7.5vh,76px)] [@media(max-height:500px)]:hidden -mb-1 shrink-0 ${
               isRtl ? 'self-center' : 'self-start ms-2'
             }`}
           />
 
           {isRtl ? (
-            /* Sculptural centered Arabic centerpiece lockup */
-            <div className="flex flex-col items-center text-center gap-4 lg:gap-5">
+            /* Sculptural centered Arabic centerpiece lockup — fluid sizing & safe wrapping */
+            <div className="flex flex-col items-center text-center gap-1 sm:gap-2 [@media(max-height:640px)]:gap-0.5 max-w-full px-1">
               <h1
-                className="font-display-auto text-5xl sm:text-6xl lg:text-[76px] font-bold leading-[1.28] tracking-normal text-[#f4ecdc] whitespace-nowrap"
+                className="font-display-auto font-bold leading-[1.2] tracking-normal text-[#f4ecdc] max-w-full break-words"
                 style={{
+                  fontSize: 'clamp(1.75rem, min(8.5vw, 8.6vh), 4.25rem)',
                   textShadow:
                     '0 1px 0 rgba(255,248,232,0.18), 0 6px 24px rgba(0,0,0,0.78), 0 2px 6px rgba(0,0,0,0.58)',
                 }}
@@ -264,7 +257,7 @@ export const TitleMenu: React.FC<{
               </h1>
               <span
                 dir="ltr"
-                className="text-[11px] lg:text-xs tracking-[0.44em] text-[#d5c39f] font-normal mt-0.5"
+                className="text-[10px] sm:text-[11px] lg:text-xs [@media(max-height:500px)]:text-[9px] tracking-[0.36em] text-[#d5c39f] font-normal"
                 style={{
                   fontFamily: 'Cinzel, Georgia, serif',
                   textShadow: '0 2px 10px rgba(0,0,0,0.85)',
@@ -274,11 +267,11 @@ export const TitleMenu: React.FC<{
               </span>
             </div>
           ) : (
-            /* Monumental English display lockup */
+            /* Monumental English display lockup — fluid across all viewports */
             <div dir="ltr" className="max-w-full">
               <svg
                 viewBox="0 0 490 62"
-                className="w-[270px] sm:w-[350px] lg:w-[460px] h-auto overflow-visible"
+                className="w-[min(86vw,430px)] max-w-full h-auto max-h-[10.5vh] [@media(max-height:500px)]:max-h-[11vh] overflow-visible"
                 role="img"
                 aria-label="THE LAST SOUL"
               >
@@ -305,14 +298,14 @@ export const TitleMenu: React.FC<{
             </div>
           )}
 
-          <GothicDivider compact className={`pt-0.5 ${isRtl ? 'justify-center' : 'justify-start'}`} />
+          <GothicDivider compact className={`pt-0.5 [@media(max-height:500px)]:hidden ${isRtl ? 'justify-center' : 'justify-start'}`} />
 
           <div
-            className={`flex items-center gap-3 w-full max-w-[380px] ${
+            className={`flex items-center gap-3 w-full max-w-[380px] [@media(max-height:500px)]:hidden ${
               isRtl ? 'justify-center' : ''
             }`}
           >
-            <p className="text-xs lg:text-sm text-[#cec5b6] tracking-[0.04em] leading-relaxed" style={{ textShadow: '0 2px 10px rgba(0,0,0,0.9)' }}>
+            <p className="text-xs [@media(max-height:640px)]:text-[11px] lg:text-sm text-[#cec5b6] tracking-[0.04em] leading-snug" style={{ textShadow: '0 2px 10px rgba(0,0,0,0.9)' }}>
               {ui.subtitle}
             </p>
           </div>
@@ -320,13 +313,13 @@ export const TitleMenu: React.FC<{
 
         {/* Carved obsidian & wrought-iron menu placard housing console-navigable items */}
         <div
-          className={`soul-menu-placard w-full max-w-[290px] sm:max-w-[310px] px-3 py-2.5 sm:px-3.5 sm:py-3 ${
+          className={`soul-menu-placard w-full max-w-[min(92vw,310px)] [@media(max-height:500px)]:max-w-[min(94vw,540px)] px-2.5 py-2 sm:px-3.5 sm:py-2.5 [@media(max-height:640px)]:py-1.5 ${
             isRtl ? 'self-center' : ''
           }`}
         >
           <GothicCornerOrnaments size="sm" opacityClass="opacity-90" />
           <nav
-            className={`relative z-10 flex flex-col gap-0.5 w-full ${
+            className={`relative z-10 flex flex-col gap-0.5 [@media(max-height:500px)]:grid [@media(max-height:500px)]:grid-cols-2 [@media(max-height:500px)]:gap-x-2 [@media(max-height:500px)]:gap-y-1 w-full ${
               isRtl ? 'items-center' : 'items-start'
             }`}
             aria-label="Main Menu"
@@ -339,7 +332,7 @@ export const TitleMenu: React.FC<{
                 data-testid={item.testId}
                 disabled={item.disabled}
                 onClick={item.onClick}
-                className={`title-menu-btn w-full min-h-[34px] lg:min-h-[36px] px-3.5 py-1.5 text-[13px] lg:text-[14px] tracking-[0.12em] disabled:text-[#5e5a53] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap ${
+                className={`title-menu-btn w-full min-h-[32px] sm:min-h-[34px] [@media(max-height:640px)]:min-h-[29px] px-3 py-1 sm:py-1.5 [@media(max-height:640px)]:py-0.5 text-[12.5px] sm:text-[13.5px] [@media(max-height:640px)]:text-[12px] tracking-[0.08em] disabled:text-[#5e5a53] disabled:cursor-not-allowed cursor-pointer flex items-center gap-2.5 max-w-full ${
                   item.secret ? 'text-[#e08f8f] hover:text-[#f8cece]' : 'text-[#ddd5c5]'
                 } ${isRtl ? 'justify-center text-center' : 'text-start'}`}
               >
@@ -347,7 +340,7 @@ export const TitleMenu: React.FC<{
                   aria-hidden="true"
                   className={`menu-diamond w-2 h-2 shrink-0 ${item.secret ? 'bg-[#b83d3d]' : 'bg-[#ebd6a7]'}`}
                 />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             ))}
           </nav>
@@ -356,7 +349,7 @@ export const TitleMenu: React.FC<{
         {/* Quiet unboxed latest save summary when a save exists */}
         {latestSave && (
           <div
-            className={`text-[11px] lg:text-xs text-[#9c968b] flex items-center gap-2 tracking-[0.05em] ${
+            className={`text-[11px] lg:text-xs text-[#9c968b] flex items-center gap-2 tracking-[0.05em] [@media(max-height:500px)]:text-[10px] ${
               isRtl ? 'justify-center' : ''
             }`}
           >
@@ -370,12 +363,12 @@ export const TitleMenu: React.FC<{
       </div>
 
       {/* Clean context-aware bottom controls margin */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 w-full">
-        <div className="flex items-center gap-2 text-[11px] tracking-[0.08em] text-[#aba59a]">
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 w-full shrink-0">
+        <div className="flex items-center gap-2 text-[11px] [@media(max-height:640px)]:text-[10px] tracking-[0.08em] text-[#aba59a]">
           {controllerConnected && <Gamepad2 className="w-3.5 h-3.5 text-[#d6c5a3] shrink-0" aria-hidden="true" />}
           <span>{footerHint}</span>
         </div>
-        <p className="hidden md:block text-[10px] tracking-[0.07em] text-[#7f7c75]">
+        <p className="hidden md:block [@media(max-height:620px)]:hidden text-[10px] tracking-[0.07em] text-[#7f7c75]">
           {ui.controlHint}
         </p>
       </div>
@@ -545,9 +538,10 @@ export const SettingsModal: React.FC<{
   settings: GameSettings;
   onChange: (next: GameSettings) => void;
   onOpenTouchEditor?: () => void;
+  onOpenHudEditor?: () => void;
   onClose: () => void;
   onReturnToMenu?: () => void;
-}> = ({ settings, onChange, onOpenTouchEditor, onClose, onReturnToMenu }) => {
+}> = ({ settings, onChange, onOpenTouchEditor, onOpenHudEditor, onClose, onReturnToMenu }) => {
   const ui = UI_STRINGS[settings.language];
   const [rebinding, setRebinding] = useState<keyof KeyBindings | null>(null);
   const [rebindingPad, setRebindingPad] = useState<keyof GamepadBindings | null>(null);
@@ -849,165 +843,60 @@ export const SettingsModal: React.FC<{
           </div>
         )}
 
-        {/* UI Customization — 11 Independent Element Size Sliders + Live Preview */}
+        {/* Interactive Drag & Resize HUD Layout Editor Launcher (replaces static sliders) */}
         {(() => {
           const isRtl = settings.language === 'ar';
-          const uiScale = mergeUiScale(settings.uiScale);
-          const setUiElement = (key: UiElementKey, value: number) => {
-            onChange({
-              ...settings,
-              uiScale: {
-                ...uiScale,
-                [key]: value,
-              },
-            });
-          };
-          const pv = (k: UiElementKey) => 0.65 + (uiScale[k] - UI_SCALE_MIN) / (UI_SCALE_MAX - UI_SCALE_MIN) * 0.55;
+          const customizedCount = Object.keys(settings.hudLayout ?? {}).length;
           return (
             <div
-              className="pt-3 border-t border-[#d6cfc2]/10 space-y-3"
+              className="pt-3 border-t border-[#d6cfc2]/10 space-y-2.5"
               data-testid="ui-customization-section"
             >
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div>
-                  <div className="text-xs tracking-[0.14em] text-[#e8dcc2] font-semibold">
-                    {isRtl ? 'تخصيص الواجهة وأحجام العناصر' : 'UI CUSTOMIZATION'}
+                <div className="min-w-0">
+                  <div className="text-xs tracking-[0.12em] text-[#e8dcc2] font-semibold">
+                    {isRtl ? 'تخصيص مواضع وأحجام الواجهة' : 'INTERACTIVE HUD & CONTROLS EDITOR'}
                   </div>
-                  <p className="text-[11px] text-[#8c877d] mt-0.5">
+                  <p className="text-[11px] text-[#9b958b] mt-0.5 leading-relaxed">
                     {isRtl
-                      ? 'عدّل حجم كل عنصر بشكل مستقل — يُحفظ تلقائيًا ويُطبّق على جميع المراحل.'
-                      : 'Scale each HUD element independently — saved automatically across all stages.'}
+                      ? 'افتح المحرر التفاعلي لسحب أي عنصر من الواجهة أو أزرار اللمس وتغيير مكانه وحجمه بحرية.'
+                      : 'Open the full-screen editor to drag, reposition, and resize any HUD element or touch control freely.'}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  data-testid="ui-scale-reset-btn"
-                  onClick={() =>
-                    onChange({
-                      ...settings,
-                      uiScale: cloneDefaultUiScale(),
-                    })
-                  }
-                  className="px-3 py-1 text-[11px] border border-[#c9b99b]/40 text-[#e4d5b7] hover:bg-[#231f17] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {isRtl ? 'استعادة الافتراضي' : 'Restore Defaults'}
-                </button>
-              </div>
-
-              {/* Compact Live Preview Stage */}
-              <div
-                aria-hidden="true"
-                data-testid="ui-scale-preview"
-                className="relative w-full h-28 rounded-[2px] border border-[#d6cfc2]/18 overflow-hidden bg-gradient-to-b from-[#0b0f18] via-[#121622] to-[#080a0f] p-2 select-none"
-              >
-                {/* Top-start cluster */}
-                <div className="absolute top-2 start-2 flex items-start gap-1.5">
-                  <div
-                    className="w-6 h-6 border border-[#c9b99b]/55 bg-[#1b202b] flex items-center justify-center text-[8px] text-[#e6d5b2]"
-                    style={{ transform: `scale(${pv('portrait')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
-                  >
-                    ●
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <div
-                      className="w-16 h-1.5 bg-[#dcd0b6] border border-[#07090d]"
-                      style={{ transform: `scale(${pv('healthBar')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
-                    />
-                    <div
-                      className="w-14 h-1 bg-[#e6263c] border border-[#07090d]"
-                      style={{ transform: `scale(${pv('soulEnergyBar')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
-                    />
-                    <div
-                      className="text-[7px] font-mono text-[#b8dffb] leading-none"
-                      style={{ transform: `scale(${pv('soulsCounter')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {customizedCount > 0 && (
+                    <button
+                      type="button"
+                      data-testid="ui-scale-reset-btn"
+                      onClick={() =>
+                        onChange({
+                          ...settings,
+                          uiScale: cloneDefaultUiScale(),
+                          hudLayout: {},
+                        })
+                      }
+                      className="px-3 py-1.5 text-[11px] border border-[#c9b99b]/40 text-[#e4d5b7] hover:bg-[#231f17] transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      {isRtl ? 'أرواح 12' : 'SOULS 12'}
-                    </div>
-                    <div
-                      className="flex gap-0.5"
-                      style={{ transform: `scale(${pv('weaponsBar')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
-                    >
-                      <span className="w-2.5 h-2.5 border border-[#f4e8ca] bg-[#2a211c]" />
-                      <span className="w-2.5 h-2.5 border border-[#ff7b54] bg-[#5a1622]" />
-                    </div>
-                  </div>
-                </div>
-                {/* Top-center stage extra */}
-                <div
-                  className="absolute top-2 left-1/2 -translate-x-1/2 w-20 h-1.5 bg-[#090b10] border border-[#c9b99b]/40"
-                  style={{ transform: `translateX(-50%) scale(${pv('hudExtras')})`, transformOrigin: 'top center' }}
-                />
-                {/* Top-end bag & utility buttons */}
-                <div className="absolute top-2 end-2 flex items-center gap-1">
-                  <div
-                    className="w-4 h-4 border border-[#d6cfc2]/45 bg-[#121620] text-[7px] flex items-center justify-center text-[#efe8da]"
-                    style={{ transform: `scale(${pv('bagButton')})`, transformOrigin: isRtl ? 'top left' : 'top right' }}
+                      {isRtl ? 'استعادة الافتراضي' : 'Restore Defaults'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="open-hud-editor-btn"
+                    onClick={onOpenHudEditor ?? onOpenTouchEditor}
+                    className="px-4 py-2 text-xs font-semibold border border-[#e6cf9e]/75 bg-[#261f14] text-[#f7e7c1] hover:bg-[#382e1d] transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    ▤
-                  </div>
-                  <div
-                    className="flex gap-0.5"
-                    style={{ transform: `scale(${pv('utilityButtons')})`, transformOrigin: isRtl ? 'top left' : 'top right' }}
-                  >
-                    <span className="w-4 h-4 border border-[#d6cfc2]/35 bg-[#121620]" />
-                    <span className="w-4 h-4 border border-[#d6cfc2]/35 bg-[#121620]" />
-                  </div>
-                </div>
-                {/* Toast & Memory badges */}
-                <div
-                  className="absolute top-9 end-2 px-1.5 py-0.5 border border-[#c9b99b]/40 bg-[#0b0d13]/90 text-[6.5px] text-[#e8d9b8]"
-                  style={{ transform: `scale(${pv('toastBox')})`, transformOrigin: isRtl ? 'top left' : 'top right' }}
-                >
-                  {isRtl ? 'تنبيه' : 'TOAST'}
-                </div>
-                <div
-                  className="absolute top-12 start-2 px-1.5 py-0.5 border border-[#96b8db]/45 bg-[#131926]/90 text-[6.5px] text-[#cfe0f2]"
-                  style={{ transform: `scale(${pv('memoryPopup')})`, transformOrigin: isRtl ? 'top right' : 'top left' }}
-                >
-                  {isRtl ? 'ذكرى' : 'MEMORY'}
-                </div>
-                {/* Bottom dialogue frame */}
-                <div
-                  className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[56%] h-6 border border-[#d6b97c]/55 bg-[#0a0c12]/95 px-2 flex items-center text-[7px] text-[#f5efe2]/85"
-                  style={{ transform: `translateX(-50%) scale(${pv('dialogueBox')})`, transformOrigin: 'bottom center' }}
-                >
-                  {isRtl ? 'معاينة إطار الحوار...' : 'Dialogue frame preview...'}
+                    {isRtl ? 'تخصيص الواجهة بالسحب والحجم' : 'Customize HUD Layout'}
+                  </button>
                 </div>
               </div>
-
-              {/* 11 Independent Sliders */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
-                {UI_SCALE_META.map((item) => {
-                  const val = uiScale[item.key];
-                  return (
-                    <label
-                      key={item.key}
-                      className="flex flex-col gap-1 text-[11.5px] text-[#c7c1b6]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate">{getUiScaleLabel(item, settings.language)}</span>
-                        <span
-                          dir="ltr"
-                          data-testid={`ui-scale-val-${item.key}`}
-                          className="font-mono tabular-nums text-[11px] text-[#f0dfc0] shrink-0"
-                        >
-                          {Math.round(val * 100)}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        data-testid={`ui-scale-slider-${item.key}`}
-                        min={UI_SCALE_MIN}
-                        max={UI_SCALE_MAX}
-                        step={UI_SCALE_STEP}
-                        value={val}
-                        onChange={(e) => setUiElement(item.key, parseFloat(e.target.value))}
-                        className="soul-slider w-full"
-                      />
-                    </label>
-                  );
-                })}
-              </div>
+              {customizedCount > 0 && (
+                <div className="text-[10.5px] font-mono text-[#c9b99b]/85">
+                  {isRtl
+                    ? `تم تخصيص ${customizedCount} عنصرًا · يُحفظ تلقائيًا`
+                    : `${customizedCount} element(s) customized · Saved automatically`}
+                </div>
+              )}
             </div>
           );
         })()}

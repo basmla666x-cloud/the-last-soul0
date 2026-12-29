@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Headphones, Lock, Pause, Play, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Backpack, Headphones, Lock, Pause, Play, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import { NoForgivenessEngine } from '../game/noForgiveness/engine';
 import { NF_STAGES_LIST } from '../game/noForgiveness/stages';
 import { NF_AUDIO_LOGS, NF_POST_ENDING_GATE, NF_SPEAKER_NAMES } from '../game/noForgiveness/story';
@@ -8,6 +8,8 @@ import type { GameSettings, HudSnapshot, WeaponId } from '../game/types';
 import { UI_STRINGS } from '../game/localization';
 import { WEAPONS, WEAPON_ORDER } from '../game/weapons';
 import { AudioTapePlayer } from './AudioTapePlayer';
+import { BagModal } from './BagModal';
+import { HudLayoutEditor } from './HudLayoutEditor';
 import { MobileControls } from './MobileControls';
 import { SettingsModal } from './Overlays';
 import { UnifiedDialogueBox } from './UnifiedDialogueBox';
@@ -19,6 +21,7 @@ import {
   getUiScaleTransformStyle,
   type UiElementKey,
 } from '../game/systems/uiScale';
+import { getHudCustomPlacementStyle } from '../game/systems/hudLayout';
 import {
   CHAPTER2_GLITCH_BG_URL,
   NF_RELIC_ABYSSAL_HORN_URL,
@@ -101,7 +104,9 @@ export const NoForgivenessView: React.FC<{
   const [snap, setSnap] = useState<NfSnapshot>({ ...INITIAL_NF_SNAP, lang: settings.language });
   const [showStageSelect, setShowStageSelect] = useState(false);
   const [showTapeArchive, setShowTapeArchive] = useState(false);
+  const [showBag, setShowBag] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showHudEditor, setShowHudEditor] = useState(false);
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
     typeof window !== 'undefined' ? { w: window.innerWidth, h: window.innerHeight } : { w: 1280, h: 720 }
   );
@@ -115,8 +120,20 @@ export const NoForgivenessView: React.FC<{
   const isRtl = settings.language === 'ar';
   const ui = UI_STRINGS[settings.language];
   const sOf = (k: UiElementKey) => getEffectiveUiScale(k, settings.uiScale, viewport.w, viewport.h);
+  const posOf = (k: UiElementKey, origin: string) =>
+    getHudCustomPlacementStyle(k, settings.hudLayout, sOf(k), origin);
   const startTop = getHudTransformOrigin('start', 'top', isRtl);
   const endTop = getHudTransformOrigin('end', 'top', isRtl);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyI' && snap.phase === 'playing' && !showSettings && !showHudEditor && !showTapeArchive) {
+        setShowBag((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [snap.phase, showSettings, showHudEditor, showTapeArchive]);
 
   useEffect(() => {
     const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
@@ -157,7 +174,7 @@ export const NoForgivenessView: React.FC<{
 
   // Adapt HUD snapshot for MobileControls reuse (preserves user's custom touchLayout!)
   const mobileHudStub: HudSnapshot = {
-    mode: snap.phase === 'playing' && !showSettings && !showTapeArchive ? 'playing' : 'paused',
+    mode: snap.phase === 'playing' && !showSettings && !showHudEditor && !showBag && !showTapeArchive ? 'playing' : 'paused',
     areaId: 'woods',
     areaIndex: snap.stageIndex,
     hp: snap.hp,
@@ -337,7 +354,7 @@ export const NoForgivenessView: React.FC<{
           <div className="flex items-start gap-2.5 lg:gap-3 drop-shadow-[0_2px_4px_rgba(0,0,0,0.92)]">
             <div
               data-testid="nf-hud-portrait-wrap"
-              style={getUiScaleTransformStyle(sOf('portrait'), startTop)}
+              style={posOf('portrait', startTop)}
               className="relative w-12 h-12 lg:w-16 lg:h-16 shrink-0 flex items-end justify-center overflow-visible"
             >
               {heroPortraitUrl ? (
@@ -365,7 +382,7 @@ export const NoForgivenessView: React.FC<{
 
             <div className="flex flex-col gap-1 min-w-[138px] lg:min-w-[178px] pt-0.5">
               {/* HP Bar with trailing ghost damage */}
-              <div style={getUiScaleTransformStyle(sOf('healthBar'), startTop)} className="flex flex-col gap-1">
+              <div style={posOf('healthBar', startTop)} className="flex flex-col gap-1">
                 <div className="flex items-baseline justify-between gap-2 leading-none">
                   <span className="text-[9px] lg:text-[10px] tracking-[0.14em] text-[#e0d8c8] font-medium">
                     {ui.hpLabel}
@@ -390,7 +407,7 @@ export const NoForgivenessView: React.FC<{
               </div>
 
               {/* Crimson Soul Energy Bar (recharges from RED enemy-dropped orbs) */}
-              <div style={getUiScaleTransformStyle(sOf('soulEnergyBar'), startTop)} className="flex flex-col gap-0.5">
+              <div style={posOf('soulEnergyBar', startTop)} className="flex flex-col gap-0.5">
                 <div className="flex items-baseline justify-between gap-2 leading-none pt-0.5">
                   <span
                     className={`text-[9px] lg:text-[10px] tracking-[0.12em] font-medium flex items-center gap-1 ${
@@ -451,7 +468,7 @@ export const NoForgivenessView: React.FC<{
 
               {/* Collected Souls + Parry / Mend cues */}
               <div
-                style={getUiScaleTransformStyle(sOf('soulsCounter'), startTop)}
+                style={posOf('soulsCounter', startTop)}
                 className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-mono tabular-nums pointer-events-auto leading-none"
               >
                 <div className="flex items-center gap-1 text-[#b8dffb]" data-testid="hud-souls-count">
@@ -484,7 +501,7 @@ export const NoForgivenessView: React.FC<{
               </div>
 
               {/* Real-Art Weapon Icons (click or 1–5) + Ability Readiness */}
-              <div style={getUiScaleTransformStyle(sOf('weaponsBar'), startTop)} className="flex flex-col gap-0.5">
+              <div style={posOf('weaponsBar', startTop)} className="flex flex-col gap-0.5">
                 <div
                   className="flex items-center gap-1.5 pt-1 pointer-events-auto"
                   aria-label={isRtl ? 'الأسلحة' : 'Weapons'}
@@ -611,7 +628,7 @@ export const NoForgivenessView: React.FC<{
 
           {/* Center Stage Map Bar & Stage Counter */}
           <div
-            style={getUiScaleTransformStyle(sOf('hudExtras'), 'top center')}
+            style={posOf('hudExtras', 'top center')}
             className="hidden sm:flex flex-col items-center gap-1.5 pt-1 text-center shrink-0"
           >
             {snap.stageMap && snap.phase === 'playing' && (
@@ -703,12 +720,22 @@ export const NoForgivenessView: React.FC<{
             </div>
           </div>
 
-          {/* End Utility Cluster: Tape Archive + Settings + Mute + Pause */}
+          {/* End Utility Cluster: Bag (I) + Tape Archive + Settings + Mute + Pause */}
           <div className="pointer-events-auto flex items-center gap-1.5">
             <button
               type="button"
+              data-testid="nf-open-bag-btn"
+              style={posOf('bagButton', endTop)}
+              onClick={() => setShowBag(true)}
+              aria-label={ui.bagLabel}
+              title={`${ui.bagLabel} (I)`}
+              className="w-8 h-8 lg:w-9 lg:h-9 flex items-center justify-center border border-[#d6cfc2]/28 bg-[#090b0f]/50 hover:border-[#e0c489] text-[#efe8da] transition-colors cursor-pointer touch-manipulation"
+            >
+              <Backpack className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               data-testid="nf-open-tapes-btn"
-              style={getUiScaleTransformStyle(sOf('bagButton'), endTop)}
               onClick={() => setShowTapeArchive(true)}
               aria-label={isRtl ? 'أرشيف التسجيلات' : 'Audio Log Archive'}
               title={isRtl ? 'أرشيف التسجيلات الصوتية' : 'Audio Log Archive'}
@@ -718,7 +745,7 @@ export const NoForgivenessView: React.FC<{
               <span>{snap.collectedLogsCount}/{snap.totalLogsCount}</span>
             </button>
             <div
-              style={getUiScaleTransformStyle(sOf('utilityButtons'), endTop)}
+              style={posOf('utilityButtons', endTop)}
               className="flex items-center gap-1.5"
             >
               <button
@@ -926,7 +953,7 @@ export const NoForgivenessView: React.FC<{
       {/* Toast feedback */}
       {snap.toastText && snap.phase === 'playing' && (
         <div
-          style={getUiScaleTransformStyle(sOf('toastBox'), 'top center')}
+          style={posOf('toastBox', 'top center')}
           className="pointer-events-none fixed top-20 inset-x-0 flex justify-center px-4"
         >
           <div className="px-5 py-2 bg-[#0e0c10]/92 border border-[#9a3a3a]/45 text-xs sm:text-sm text-[#e4dcd0]">
@@ -1094,14 +1121,41 @@ export const NoForgivenessView: React.FC<{
         </div>
       )}
 
-      {/* Live Settings & UI Customization Modal inside Part II */}
-      {showSettings && (
+      {/* Live Settings & Interactive HUD Layout Editor inside Part II */}
+      {showSettings && !showHudEditor && (
         <div className="fixed inset-0 z-[92]">
           <SettingsModal
             settings={settings}
             onChange={handleSettingsUpdate}
+            onOpenHudEditor={() => setShowHudEditor(true)}
+            onOpenTouchEditor={() => setShowHudEditor(true)}
             onClose={() => setShowSettings(false)}
             onReturnToMenu={onExitToTitle}
+          />
+        </div>
+      )}
+      {showHudEditor && (
+        <HudLayoutEditor
+          lang={settings.language}
+          hudLayout={settings.hudLayout}
+          touchLayout={settings.touchLayout}
+          onChangeHudLayout={(nextHudLayout) =>
+            handleSettingsUpdate({ ...settings, hudLayout: nextHudLayout })
+          }
+          onChangeTouchLayout={(nextLayout) =>
+            handleSettingsUpdate({ ...settings, touchLayout: nextLayout })
+          }
+          onClose={() => setShowHudEditor(false)}
+        />
+      )}
+      {showBag && (
+        <div className="fixed inset-0 z-[91]">
+          <BagModal
+            hud={mobileHudStub}
+            lang={settings.language}
+            onSelectWeapon={(id) => engineRef.current?.selectWeapon(id)}
+            onMend={() => engineRef.current?.tryMend()}
+            onClose={() => setShowBag(false)}
           />
         </div>
       )}
@@ -1222,14 +1276,14 @@ export const NoForgivenessView: React.FC<{
         return (
           <div className="pointer-events-none fixed bottom-3 inset-x-0 text-center text-[11px] text-[#c8c0b4]/70 tracking-wide px-4 hidden sm:block">
             {isRtl
-              ? `${g.move} حركة · ${g.jump} قفز · ${g.attack} هجوم · ${g.parry} صدّ · ${g.dash} اندفاع · [1-5] أسلحة · [R] رنين · [G] نجمة خماسية · [F] شفاء · ${g.interact} تفاعل`
-              : `${g.move} Move · ${g.jump} Jump · ${g.attack} Attack · ${g.parry} Parry · ${g.dash} Dash · [1-5] Weapons · [R] Resonance · [G] Pentagram · [F] Mend · ${g.interact} Interact`}
+              ? `${g.move} حركة · ${g.jump} قفز · ${g.attack} هجوم · ${g.parry} صدّ · ${g.dash} اندفاع · [I] حقيبة · [1-5] أسلحة · [R] رنين · [G] نجمة خماسية · [F] شفاء · ${g.interact} تفاعل`
+              : `${g.move} Move · ${g.jump} Jump · ${g.attack} Attack · ${g.parry} Parry · ${g.dash} Dash · [I] Bag · [1-5] Weapons · [R] Resonance · [G] Pentagram · [F] Mend · ${g.interact} Interact`}
           </div>
         );
       })()}
 
       {/* Seamless Mobile Controls reuse with user's custom touchLayout */}
-      {snap.phase === 'playing' && !showSettings && !showTapeArchive && (
+      {snap.phase === 'playing' && !showSettings && !showHudEditor && !showBag && !showTapeArchive && (
         <MobileControls
           hud={mobileHudStub}
           lang={settings.language}

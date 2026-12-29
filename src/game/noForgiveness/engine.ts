@@ -13,8 +13,11 @@ import {
   type ExtractedFrame,
   type SpriteSheetPack,
 } from '../spriteImages';
+import { getSoulDropCount } from '../enemyData';
+import { drawSoulOrb } from '../sprites';
 import { SharedGamepadPoller } from '../systems/gamepad';
 import { classifyGamepadId, getInputGlyphs, type InputDeviceKind } from '../systems/inputGlyphs';
+import { getSoulEnergyDropCount, SOUL_ENERGY_PER_ORB } from '../systems/soulEnergy';
 import type { GameSettings } from '../types';
 import {
   loadNfSave,
@@ -399,6 +402,7 @@ export class NoForgivenessEngine {
     }
 
     this.bindEvents();
+    void ensureNoForgivenessAssetsLoaded();
     this.loadStage(targetStage, targetStage === 'nf_awakening' && !this.save.seenScenes.includes('s1_mara_intro'));
     this.resizeCanvas();
     this.lastTs = performance.now();
@@ -1848,7 +1852,17 @@ export class NoForgivenessEngine {
             e.dead = true;
             e.deathTimer = 0.72;
             this.audio.playEnemyDeath(eClass);
-            this.spawnOrbCluster(e.x + e.w / 2, e.y + e.h * 0.45, e.kind === 'lucifer_acolyte' ? 5 : 3, e.kind === 'lucifer_acolyte' ? 32 : 22);
+            const dropKind =
+              e.kind === 'lucifer_acolyte' || e.kind === 'furnace' || e.kind === 'prisoner'
+                ? 'sentinel'
+                : e.kind === 'winged_horror' || e.kind === 'drowned'
+                ? 'charger'
+                : e.kind === 'bone_crawler' || e.kind === 'classmate'
+                ? 'fleer'
+                : 'watcher';
+            const soulDrops = getSoulDropCount(dropKind);
+            const energyDrops = getSoulEnergyDropCount(dropKind) * (SOUL_ENERGY_PER_ORB * 0.55);
+            this.spawnOrbCluster(e.x + e.w / 2, e.y + e.h * 0.45, soulDrops, Math.round(energyDrops));
             this.glitchIntensity = Math.max(this.glitchIntensity, 0.2);
           }
         }
@@ -2041,9 +2055,30 @@ export class NoForgivenessEngine {
       if (dist < 26) {
         if (o.isRedEnergy) {
           const mult = this.save.worldFlags?.hasAbyssalHorn ? ABYSSAL_HORN_RELIC.soulEnergyMultiplier : 1;
-          this.soul = Math.min(this.maxSoul, this.soul + o.amount * mult);
+          const gained = Math.max(1, Math.round(o.amount * mult));
+          this.soul = Math.min(this.maxSoul, this.soul + gained);
+          this.damageNumbers.push({
+            x: o.x,
+            y: o.y - 8,
+            vy: -42,
+            text: `+${gained}`,
+            color: '#ff6b78',
+            life: 0.72,
+            maxLife: 0.72,
+            crit: false,
+          });
         } else {
           this.soulsCollected += o.amount;
+          this.damageNumbers.push({
+            x: o.x,
+            y: o.y - 8,
+            vy: -42,
+            text: `+${o.amount}`,
+            color: '#b8e4ff',
+            life: 0.72,
+            maxLife: 0.72,
+            crit: false,
+          });
         }
         this.audio.playSoulOrbPickup(o.isRedEnergy);
         this.orbs.splice(i, 1);
@@ -2840,16 +2875,21 @@ export class NoForgivenessEngine {
       const fr = chestFrames[idx];
       ctx.save();
       if (!ch.opened) {
-        const g = ctx.createRadialGradient(ch.x, ch.y - 24, 4, ch.x, ch.y - 24, 52);
-        g.addColorStop(0, ch.thermal ? 'rgba(255, 58, 72, 0.34)' : 'rgba(130, 200, 255, 0.28)');
+        const pulse = 1 + Math.sin(this.time * 3.8 + ch.x) * 0.14;
+        const g = ctx.createRadialGradient(ch.x, ch.y - 24, 4, ch.x, ch.y - 24, 58 * pulse);
+        g.addColorStop(0, ch.thermal ? 'rgba(255, 58, 72, 0.38)' : 'rgba(130, 200, 255, 0.32)');
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(ch.x, ch.y - 24, 52, 0, Math.PI * 2);
+        ctx.arc(ch.x, ch.y - 24, 58 * pulse, 0, Math.PI * 2);
         ctx.fill();
+        // Rising sparkle mote matching Part I chests
+        const moteY = ch.y - 16 - ((this.time * 24 + ch.x) % 34);
+        ctx.fillStyle = ch.thermal ? 'rgba(255,140,120,0.85)' : 'rgba(184,230,255,0.85)';
+        ctx.fillRect(ch.x + Math.sin(this.time * 4 + ch.x) * 12, moteY, 2.5, 2.5);
       }
       if (fr) {
-        const dh = 54;
+        const dh = 56;
         const dw = (fr.w / fr.h) * dh;
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(fr.canvas, ch.x - dw / 2, ch.y - dh, dw, dh);
@@ -2860,60 +2900,28 @@ export class NoForgivenessEngine {
       ctx.restore();
     }
 
+    const destFrames = this.sprites.nfDestructibles;
     for (const d of this.destructibles) {
-      if (d.broken) continue;
       if (d.x < this.camX - 80 || d.x > this.camX + VIRTUAL_W + 80) continue;
+      const baseIdx = d.kind === 'urn' ? 0 : d.kind === 'reliquary' ? 1 : 2;
+      const fr = destFrames.length >= 8 ? destFrames[d.broken ? baseIdx + 4 : baseIdx] : undefined;
+      if (d.broken && !fr) continue;
       ctx.save();
-      // Contact shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.fillRect(d.x - 18, d.y - 3, 36, 5);
-      if (d.kind === 'urn') {
-        // Tapered gothic stone amphora urn with cracked ember seam
-        ctx.fillStyle = '#2d2b33';
-        ctx.fillRect(d.x - 10, d.y - 8, 20, 8);
-        ctx.fillStyle = '#3d3945';
-        ctx.fillRect(d.x - 14, d.y - 26, 28, 18);
-        ctx.fillStyle = '#524d5c';
-        ctx.fillRect(d.x - 12, d.y - 24, 5, 14);
-        ctx.fillStyle = '#28252e';
-        ctx.fillRect(d.x - 8, d.y - 34, 16, 8);
-        ctx.fillStyle = '#75665a';
-        ctx.fillRect(d.x - 11, d.y - 37, 22, 4);
-        ctx.fillRect(d.x - 15, d.y - 18, 30, 3);
-        // Side handles
-        ctx.fillStyle = '#4e4856';
-        ctx.fillRect(d.x - 18, d.y - 25, 4, 8);
-        ctx.fillRect(d.x + 14, d.y - 25, 4, 8);
-        // Subtle breakable crimson-gold glint crack
-        ctx.fillStyle = 'rgba(235, 148, 86, 0.7)';
-        ctx.fillRect(d.x + 2, d.y - 22, 2, 6);
-        ctx.fillRect(d.x + 4, d.y - 16, 2, 4);
-      } else if (d.kind === 'reliquary') {
-        // Ornate brass-trimmed reliquary coffer
-        ctx.fillStyle = '#342625';
-        ctx.fillRect(d.x - 16, d.y - 30, 32, 30);
-        ctx.fillStyle = '#4d3733';
-        ctx.fillRect(d.x - 14, d.y - 28, 28, 12);
-        ctx.fillStyle = '#b98d4a';
-        ctx.fillRect(d.x - 17, d.y - 32, 34, 4);
-        ctx.fillRect(d.x - 16, d.y - 18, 32, 3);
-        ctx.fillRect(d.x - 3, d.y - 29, 6, 28);
-        ctx.fillStyle = '#ffcb74';
-        ctx.fillRect(d.x - 2, d.y - 22, 4, 4);
+      if (!d.broken) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y, 19, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (fr && fr.w > 4) {
+        const dh = d.broken ? 34 : 46;
+        const dw = (fr.w / fr.h) * dh;
+        ctx.globalAlpha = d.broken ? 0.85 : 1;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(fr.canvas, d.x - dw / 2, d.y - dh + (d.broken ? 3 : 0), dw, dh);
       } else {
-        // Banded iron supply crate
-        ctx.fillStyle = '#3d2d22';
-        ctx.fillRect(d.x - 16, d.y - 30, 32, 30);
-        ctx.fillStyle = '#523d2d';
-        ctx.fillRect(d.x - 13, d.y - 27, 26, 24);
-        ctx.fillStyle = '#25262b';
-        ctx.fillRect(d.x - 17, d.y - 31, 34, 4);
-        ctx.fillRect(d.x - 17, d.y - 4, 34, 4);
-        ctx.fillRect(d.x - 17, d.y - 31, 4, 31);
-        ctx.fillRect(d.x + 13, d.y - 31, 4, 31);
-        ctx.fillStyle = '#6c727a';
-        ctx.fillRect(d.x - 15, d.y - 29, 2, 2);
-        ctx.fillRect(d.x + 13, d.y - 29, 2, 2);
+        ctx.fillStyle = d.kind === 'urn' ? '#3d3945' : d.kind === 'reliquary' ? '#4d3733' : '#523d2d';
+        ctx.fillRect(d.x - 14, d.y - 30, 28, 30);
       }
       ctx.restore();
     }
@@ -2921,28 +2929,16 @@ export class NoForgivenessEngine {
 
   private drawOrbs(ctx: CanvasRenderingContext2D): void {
     for (const o of this.orbs) {
-      const pulse = 1 + Math.sin(this.time * 9 + o.x) * 0.16;
-      const r = 6.5 * pulse;
-      ctx.save();
-      const g = ctx.createRadialGradient(o.x, o.y, 1, o.x, o.y, r * 2.5);
-      if (o.isRedEnergy) {
-        g.addColorStop(0, 'rgba(255, 220, 210, 0.95)');
-        g.addColorStop(0.35, 'rgba(255, 42, 64, 0.85)');
-        g.addColorStop(1, 'rgba(255, 20, 40, 0)');
-      } else {
-        g.addColorStop(0, 'rgba(235, 248, 255, 0.95)');
-        g.addColorStop(0.38, 'rgba(110, 198, 255, 0.8)');
-        g.addColorStop(1, 'rgba(80, 160, 255, 0)');
-      }
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(o.x, o.y, r * 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = o.isRedEnergy ? '#ff2940' : '#b8e4ff';
-      ctx.beginPath();
-      ctx.arc(o.x, o.y, r * 0.65, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      drawSoulOrb(
+        ctx,
+        o.x,
+        o.y,
+        o.vx,
+        o.vy,
+        o.isRedEnergy ? 6.8 : 6.0,
+        this.time,
+        o.isRedEnergy ? 'energy' : 'health'
+      );
     }
   }
 
@@ -3520,16 +3516,18 @@ export class NoForgivenessEngine {
     const heavy = this.sprites.nfEnemiesHeavy;
     const acolytes = this.sprites.nfLuciferAcolyte;
     const warped = this.sprites.nfWarpedCreatures;
+    const extraAnim = this.sprites.nfEnemiesExtra;
+    const classDrown = this.sprites.nfClassmateDrowned;
 
     for (const e of this.enemies) {
       if (e.dead && e.deathTimer <= 0) continue;
 
       let frame: ExtractedFrame | undefined;
       let baseDh = e.h + 24;
+      let usedDedicatedDeath = false;
       const walkStep = Math.floor(this.time * 7) % 2;
 
       if (e.kind === 'lucifer_acolyte' && acolytes.length >= 8) {
-        // 0=idle, 1=patrol, 2=windup, 3=channel, 4=slamCast, 5=hurt, 6=knockback, 7=death
         const idx = e.dead
           ? 7
           : e.staggerTimer > 0.14
@@ -3545,28 +3543,56 @@ export class NoForgivenessEngine {
           : walkStep;
         frame = acolytes[idx];
         baseDh = 108;
+        usedDedicatedDeath = true;
       } else if (e.kind === 'winged_horror' && warped.length >= 4) {
-        // Row 0: 0=hoverA, 1=hoverB, 2=diveWindup, 3=diveSlash
-        const idx = e.lungeTimer > 0 ? 3 : e.windupTimer > 0 ? 2 : Math.floor(this.time * 5.5) % 2;
+        const idx = e.lungeTimer > 0 ? 3 : e.windupTimer > 0 ? 2 : Math.floor(this.time * 6) % 2;
         frame = warped[idx];
         baseDh = 96;
       } else if (e.kind === 'bone_crawler' && warped.length >= 8) {
-        // Row 1: 4=crawlA, 5=crawlB, 6=leapWindup, 7=death
         const idx = e.dead ? 7 : e.lungeTimer > 0 || e.windupTimer > 0 ? 6 : 4 + walkStep;
         frame = warped[idx];
         baseDh = 74;
-      } else if (e.kind === 'hollow_patient' && stalkers.length >= 4) {
-        const idx = e.lungeTimer > 0 ? 3 : e.windupTimer > 0 ? 2 : e.frozen ? 0 : walkStep;
-        frame = stalkers[idx];
-        baseDh = 92;
-      } else if (e.kind === 'left_behind' && stalkers.length >= 8) {
-        const idx = e.lungeTimer > 0 ? 7 : e.windupTimer > 0 ? 6 : 4 + walkStep;
-        frame = stalkers[idx];
+        usedDedicatedDeath = true;
+      } else if (e.kind === 'classmate' && classDrown.length >= 4) {
+        // 0=idle, 1=dashGlide, 2=clawLunge, 3=dissolveDeath
+        const idx = e.dead ? 3 : e.lungeTimer > 0 ? 2 : e.windupTimer > 0 ? 1 : Math.abs(e.vx) > 40 ? 1 : 0;
+        frame = classDrown[idx];
+        baseDh = 86;
+        usedDedicatedDeath = true;
+      } else if ((e.kind === 'drowned' || e.kind === 'remembered') && classDrown.length >= 8) {
+        // 4=walkSway, 5=lungingGrab, 6=hurtRecoil, 7=sinkingDeath
+        const idx = e.dead ? 7 : e.staggerTimer > 0 || e.hitFlash > 0 ? 6 : e.lungeTimer > 0 || e.windupTimer > 0 ? 5 : 4;
+        frame = classDrown[idx];
         baseDh = 88;
-      } else if ((e.kind === 'prisoner' || e.kind === 'furnace') && heavy.length >= 4) {
-        const idx = e.lungeTimer > 0 ? 3 : e.windupTimer > 0 ? 2 : walkStep;
-        frame = heavy[idx];
-        baseDh = 104;
+        usedDedicatedDeath = true;
+      } else if ((e.kind === 'hollow_patient' || e.kind === 'left_behind')) {
+        if (extraAnim.length >= 8 && (e.dead || e.hitFlash > 0 || e.staggerTimer > 0.1 || (e.lungeTimer > 0 && e.hp < e.maxHp * 0.55))) {
+          // 4=leapRend, 5=howlStagger, 6=hurtRecoil, 7=crumpledDeath
+          const idx = e.dead ? 7 : e.staggerTimer > 0.12 ? 5 : e.hitFlash > 0 ? 6 : 4;
+          frame = extraAnim[idx];
+          baseDh = 92;
+          usedDedicatedDeath = true;
+        } else if (e.kind === 'hollow_patient' && stalkers.length >= 4) {
+          const idx = e.lungeTimer > 0 ? 3 : e.windupTimer > 0 ? 2 : e.frozen ? 0 : walkStep;
+          frame = stalkers[idx];
+          baseDh = 92;
+        } else if (stalkers.length >= 8) {
+          const idx = e.lungeTimer > 0 ? 7 : e.windupTimer > 0 ? 6 : 4 + walkStep;
+          frame = stalkers[idx];
+          baseDh = 88;
+        }
+      } else if ((e.kind === 'prisoner' || e.kind === 'furnace')) {
+        if (extraAnim.length >= 4 && (e.dead || e.hitFlash > 0 || e.staggerTimer > 0.08 || (e.windupTimer > 0 && e.hp < e.maxHp * 0.6) || (e.lungeTimer > 0 && e.hp < e.maxHp * 0.6))) {
+          // 0=overheadWindup, 1=chainCleave, 2=hurtSparks, 3=kneelDeath
+          const idx = e.dead ? 3 : e.hitFlash > 0 || e.staggerTimer > 0.08 ? 2 : e.lungeTimer > 0 ? 1 : 0;
+          frame = extraAnim[idx];
+          baseDh = 108;
+          usedDedicatedDeath = true;
+        } else if (heavy.length >= 4) {
+          const idx = e.lungeTimer > 0 ? 3 : e.windupTimer > 0 ? 2 : walkStep;
+          frame = heavy[idx];
+          baseDh = 104;
+        }
       } else if (heavy.length >= 8) {
         const idx = e.lungeTimer > 0 ? 7 : e.windupTimer > 0 ? 6 : 4 + walkStep;
         frame = heavy[idx];
@@ -3606,7 +3632,7 @@ export class NoForgivenessEngine {
 
       ctx.translate(e.x + e.w / 2, e.y + e.h);
       ctx.scale(e.facing, 1);
-      if (e.dead && !(e.kind === 'lucifer_acolyte' || e.kind === 'bone_crawler')) {
+      if (e.dead && !usedDedicatedDeath) {
         ctx.rotate((1 - alpha) * 1.15);
       }
       if (frame && frame.w > 4) {
@@ -3634,28 +3660,40 @@ export class NoForgivenessEngine {
 
   private drawBoss(ctx: CanvasRenderingContext2D): void {
     const b = this.boss;
-    if (!b || b.dead) return;
+    if (!b) return;
+    const bossExtra = this.sprites.nfBossExtra;
+    const bossIdx =
+      b.def.id === 'the_abandoned' ? 0 :
+      b.def.id === 'the_keeper' ? 1 :
+      b.def.id === 'the_consequence' ? 2 : 3;
 
-    // Pick cohesive 4-frame dark-fantasy boss sheet (idle, walk, windup, crimson cleave)
+    // Pick cohesive multi-frame dark-fantasy boss sheet + special phase attack & kneeling defeat frames
     let frame: ExtractedFrame | undefined;
-    const motionIdx = b.isAttacking ? (b.attackTimer > 0.25 ? 2 : 3) : Math.floor(this.time * 4.5) % 2;
-    const wardens = this.sprites.nfBossesWardens;
-    const sovereigns = this.sprites.nfBossesSovereigns;
-
-    if (b.def.id === 'the_abandoned' && wardens.length >= 4) {
-      frame = wardens[motionIdx];
-    } else if (b.def.id === 'the_keeper' && wardens.length >= 8) {
-      frame = wardens[4 + motionIdx];
-    } else if (b.def.id === 'the_consequence' && sovereigns.length >= 4) {
-      frame = sovereigns[motionIdx];
-    } else if (b.def.id === 'the_final_judge' && sovereigns.length >= 8) {
-      frame = sovereigns[4 + motionIdx];
+    if (b.dead) {
+      if (bossExtra.length >= 8) frame = bossExtra[bossIdx * 2 + 1];
+      if (!frame) return;
+    } else if (b.isAttacking && b.phase >= 2 && b.attackTimer > 0.08 && b.attackTimer < 0.34 && bossExtra.length >= 8) {
+      frame = bossExtra[bossIdx * 2];
     } else {
-      let frameIdx = 6;
-      if (b.def.id === 'the_abandoned') frameIdx = b.isAttacking ? 1 : 0;
-      else if (b.def.id === 'the_keeper') frameIdx = b.isAttacking ? 3 : 2;
-      else if (b.def.id === 'the_consequence') frameIdx = b.isAttacking ? 5 : 4;
-      frame = this.sprites.nfBosses[frameIdx];
+      const motionIdx = b.isAttacking ? (b.attackTimer > 0.25 ? 2 : 3) : Math.floor(this.time * 4.5) % 2;
+      const wardens = this.sprites.nfBossesWardens;
+      const sovereigns = this.sprites.nfBossesSovereigns;
+
+      if (b.def.id === 'the_abandoned' && wardens.length >= 4) {
+        frame = wardens[motionIdx];
+      } else if (b.def.id === 'the_keeper' && wardens.length >= 8) {
+        frame = wardens[4 + motionIdx];
+      } else if (b.def.id === 'the_consequence' && sovereigns.length >= 4) {
+        frame = sovereigns[motionIdx];
+      } else if (b.def.id === 'the_final_judge' && sovereigns.length >= 8) {
+        frame = sovereigns[4 + motionIdx];
+      } else {
+        let frameIdx = 6;
+        if (b.def.id === 'the_abandoned') frameIdx = b.isAttacking ? 1 : 0;
+        else if (b.def.id === 'the_keeper') frameIdx = b.isAttacking ? 3 : 2;
+        else if (b.def.id === 'the_consequence') frameIdx = b.isAttacking ? 5 : 4;
+        frame = this.sprites.nfBosses[frameIdx];
+      }
     }
 
     ctx.save();
@@ -3666,27 +3704,28 @@ export class NoForgivenessEngine {
     ctx.fill();
 
     // Attack telegraph crimson aura
-    if (b.isAttacking && b.attackTimer > 0.25) {
+    if (!b.dead && b.isAttacking && b.attackTimer > 0.22) {
       const aura = ctx.createRadialGradient(
         b.x + b.w / 2,
         b.y + b.h * 0.45,
         12,
         b.x + b.w / 2,
         b.y + b.h * 0.45,
-        118
+        b.phase >= 2 ? 142 : 118
       );
-      aura.addColorStop(0, 'rgba(220, 42, 48, 0.36)');
+      aura.addColorStop(0, b.phase >= 2 ? 'rgba(255, 86, 52, 0.46)' : 'rgba(220, 42, 48, 0.36)');
       aura.addColorStop(1, 'rgba(220, 42, 48, 0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(b.x + b.w / 2, b.y + b.h * 0.45, 118, 0, Math.PI * 2);
+      ctx.arc(b.x + b.w / 2, b.y + b.h * 0.45, b.phase >= 2 ? 142 : 118, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.translate(b.x + b.w / 2, b.y + b.h);
     ctx.scale(b.facing, 1);
+    if (b.dead) ctx.globalAlpha = 0.85;
     if (frame && frame.w > 4) {
-      const useCanvas = b.hitFlash > 0 && frame.flashCanvas ? frame.flashCanvas : frame.canvas;
+      const useCanvas = !b.dead && b.hitFlash > 0 && frame.flashCanvas ? frame.flashCanvas : frame.canvas;
       const dh = b.def.id === 'the_final_judge' ? 196 : 162;
       const dw = (frame.w / frame.h) * dh;
       ctx.imageSmoothingEnabled = false;
@@ -3705,26 +3744,44 @@ export class NoForgivenessEngine {
     const running = Math.abs(this.pvx) > 210 && this.onGround;
     const loco = this.sprites.heroV2Locomotion;
     const acts = this.sprites.heroV2Actions;
+    const inter = this.sprites.heroV2Interact;
+    const idleFluid = this.sprites.heroIdleFluid;
+    const jumpFluid = this.sprites.heroJumpFluid;
     const combos = this.sprites.heroCombatCombos;
     const staff = this.sprites.luciferStaff;
     const resActive = this.soulResonanceTimer > 0;
+    const isHurt = this.invulnTimer > 0.72;
+    const isCrouching = this.onGround && !moving && (this.keys.has('KeyS') || this.keys.has('ArrowDown'));
+
     let frame: ExtractedFrame | undefined;
-    if (this.attackTimer > 0) {
+    if (this.climbing && inter.length >= 2) {
+      frame = inter[Math.floor(this.time * 7) % 2];
+    } else if (isHurt && inter[6]) {
+      frame = inter[6];
+    } else if (this.attackTimer > 0) {
       if (this.activeWeaponId === 'lucifer_staff' && staff.length >= 8) {
-        frame = this.attackTimer > 0.28 ? staff[4] : this.attackTimer > 0.14 ? staff[6] : staff[7];
-      } else if (resActive && combos.length >= 7) {
-        frame = combos[6];
-      } else if (combos.length >= 3) {
-        frame = combos[this.comboStep === 0 ? 1 : this.comboStep === 1 ? 0 : 2];
+        frame = this.attackTimer > 0.28 ? staff[4] : this.attackTimer > 0.18 ? staff[5] : this.attackTimer > 0.1 ? staff[6] : staff[7];
+      } else if (resActive && combos.length >= 8) {
+        frame = this.attackTimer > 0.22 ? combos[0] : this.attackTimer > 0.08 ? combos[6] : combos[7];
+      } else if (!this.onGround && this.pvy > 120 && combos[3]) {
+        frame = combos[3]; // Air plunge!
+      } else if (combos.length >= 8) {
+        frame = this.attackTimer > 0.24 ? combos[0] : this.attackTimer < 0.07 ? combos[7] : combos[this.comboStep === 0 ? 1 : this.comboStep === 1 ? 0 : 2];
       } else {
         frame = acts[6] ?? this.sprites.hero[7];
       }
-    } else if (this.parryTimer > 0 && combos.length >= 5) {
-      frame = combos[4];
+    } else if (this.parryTimer > 0 && combos.length >= 6) {
+      frame = this.counterReadyTimer > 0 ? combos[5] : combos[4];
     } else if (this.dashTimer > 0 && acts[4]) {
       frame = acts[4];
+    } else if (isCrouching && inter[2]) {
+      frame = inter[2];
     } else if (!this.onGround) {
-      frame = this.pvy < 0 ? (acts[2] ?? this.sprites.hero[4]) : (acts[3] ?? this.sprites.hero[5]);
+      if (jumpFluid.length >= 4) {
+        frame = this.pvy < -220 ? jumpFluid[0] : this.pvy < -40 ? jumpFluid[1] : this.pvy < 120 ? jumpFluid[2] : jumpFluid[3];
+      } else {
+        frame = this.pvy < 0 ? (acts[2] ?? this.sprites.hero[4]) : (acts[3] ?? this.sprites.hero[5]);
+      }
     } else if (moving) {
       if (loco.length >= 8 && running) {
         frame = loco[4 + (Math.floor(this.time * 12) % 4)];
@@ -3734,8 +3791,12 @@ export class NoForgivenessEngine {
         const walkFrames = this.sprites.heroWalk.length >= 2 ? this.sprites.heroWalk : [this.sprites.hero[1], this.sprites.hero[2]];
         frame = walkFrames[Math.floor(this.time * 10) % walkFrames.length];
       }
+    } else if (this.activeWeaponId === 'lucifer_staff' && staff[1]) {
+      frame = staff[1];
+    } else if (idleFluid.length >= 4 && Math.floor(this.time * 1.4) % 4 !== 0) {
+      frame = idleFluid[Math.floor(this.time * 3.5) % 4];
     } else {
-      frame = this.activeWeaponId === 'lucifer_staff' && staff[1] ? staff[1] : (acts[1] ?? acts[0] ?? this.sprites.hero[0]);
+      frame = Math.floor(this.time * 1.1) % 6 === 0 ? (acts[0] ?? acts[1]) : (acts[1] ?? acts[0] ?? this.sprites.hero[0]);
     }
 
     ctx.save();
@@ -3764,7 +3825,7 @@ export class NoForgivenessEngine {
     ctx.rotate(psych.postureLean);
 
     if (frame && frame.w > 4) {
-      const dh = 66;
+      const dh = isCrouching ? 56 : 66;
       const dw = (frame.w / frame.h) * dh;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(frame.canvas, -dw / 2, -dh, dw, dh);
@@ -3773,8 +3834,20 @@ export class NoForgivenessEngine {
       ctx.fillRect(-12, -44, 24, 44);
     }
 
-    // Crisp weapon slash arc (crimson dark-fire in Soul Resonance, gold when Counter Ready!)
-    if (this.attackTimer > 0.06) {
+    // Animated Part I slash VFX overlay + crisp arc fallback
+    if (this.attackTimer > 0.05) {
+      const slashFrames = this.sprites.slashVfx;
+      const sFrame = slashFrames.length >= 4
+        ? slashFrames[resActive ? 6 : Math.min(3, this.comboStep)]
+        : undefined;
+      if (sFrame && sFrame.w > 4) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, this.attackTimer * 4.5);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sFrame.canvas, 6, -58, resActive ? 74 : 60, resActive ? 64 : 52);
+        ctx.restore();
+      }
       ctx.strokeStyle = resActive ? '#ff3a5c' : this.counterReadyTimer > 0 ? '#f7d87a' : this.activeWeaponId === 'lucifer_staff' ? '#ff7c4d' : '#dfd8ca';
       ctx.lineWidth = resActive || this.counterReadyTimer > 0 ? 6.5 : 4.2;
       ctx.beginPath();

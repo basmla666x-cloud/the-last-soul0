@@ -146,6 +146,11 @@ export interface SpriteSheetPack {
   nfLuciferAcolyte: ExtractedFrame[];
   /** Part II Overhaul warped creatures (2x4, facing right): 0..3=wingedHorror (hoverA,hoverB,diveWindup,diveSlash), 4..7=boneCrawler (crawlA,crawlB,leapWindup,death) */
   nfWarpedCreatures: ExtractedFrame[];
+  /** Part II Parity & Expansion true-alpha PNG sheets (2x4 each) */
+  nfDestructibles: ExtractedFrame[]; // 0=urn, 1=reliquary, 2=crate, 3=vial, 4..7=broken versions
+  nfEnemiesExtra: ExtractedFrame[]; // 0..3=furnace/prisoner(windup,chainCleave,hurt,death), 4..7=patient/stalker(leapRend,howl,hurt,death)
+  nfClassmateDrowned: ExtractedFrame[]; // 0..3=classmate(idle,dash,lunge,death), 4..7=drowned(walk,grab,hurt,death)
+  nfBossExtra: ExtractedFrame[]; // 0..1=abandoned(special,defeat), 2..3=keeper(special,defeat), 4..5=consequence(special,defeat), 6..7=finalJudge(special,defeat)
   /** Part II Expansion: lazy-loaded underground, ritual chamber, Lucifer boss, ritual cultists & Abyssal Horn relic */
   nfUndergroundReady: boolean;
   nfUndergroundCatacombBg?: HTMLImageElement;
@@ -234,6 +239,10 @@ export const SPRITE_SHEET_URLS = {
   nfDemonicProps: '/src/assets/images/nf_demonic_props_final.png',
   nfLuciferAcolyte: '/src/assets/images/nf_lucifer_acolyte_final.png',
   nfWarpedCreatures: '/src/assets/images/nf_warped_creatures_final.png',
+  nfDestructibles: '/src/assets/images/nf_destructibles_final.png',
+  nfEnemiesExtra: '/src/assets/images/nf_enemies_extra_final.png',
+  nfClassmateDrowned: '/src/assets/images/nf_classmate_drowned_final.png',
+  nfBossExtra: '/src/assets/images/nf_boss_extra_final.png',
   nfTransitionPassageBg: NF_TRANSITION_PASSAGE_BG_URL,
   nfUndergroundCatacombBg: '/src/assets/images/nf_underground_catacomb_bg_1798362181046.jpg',
   nfRitualChamberBg: '/src/assets/images/nf_ritual_chamber_bg_1798362182061.jpg',
@@ -752,6 +761,10 @@ export function getSpritePack(): SpriteSheetPack {
       nfDemonicProps: [],
       nfLuciferAcolyte: [],
       nfWarpedCreatures: [],
+      nfDestructibles: [],
+      nfEnemiesExtra: [],
+      nfClassmateDrowned: [],
+      nfBossExtra: [],
       nfUndergroundReady: false,
       nfLuciferBoss: [],
       nfRitualCultists: [],
@@ -1312,12 +1325,16 @@ export function ensureNoForgivenessAssetsLoaded(): Promise<void> {
   if (nfUndergroundPromise) return nfUndergroundPromise;
 
   nfUndergroundPromise = (async () => {
-    const [catacombImg, ritualBgImg, luciferImg, cultistsImg, relicImg] = await Promise.all([
+    const [catacombImg, ritualBgImg, luciferImg, cultistsImg, relicImg, destructImg, enemiesExtImg, classDrownImg, bossExtImg] = await Promise.all([
       loadImage(SPRITE_SHEET_URLS.nfUndergroundCatacombBg, true),
       loadImage(SPRITE_SHEET_URLS.nfRitualChamberBg, true),
       loadImage(SPRITE_SHEET_URLS.nfLuciferBoss, true),
       loadImage(SPRITE_SHEET_URLS.nfRitualCultists, true),
       loadImage(SPRITE_SHEET_URLS.nfRelicAbyssalHorn),
+      loadImage(SPRITE_SHEET_URLS.nfDestructibles, true),
+      loadImage(SPRITE_SHEET_URLS.nfEnemiesExtra, true),
+      loadImage(SPRITE_SHEET_URLS.nfClassmateDrowned, true),
+      loadImage(SPRITE_SHEET_URLS.nfBossExtra, true),
     ]);
     if (catacombImg) pack.nfUndergroundCatacombBg = catacombImg;
     if (ritualBgImg) pack.nfRitualChamberBg = ritualBgImg;
@@ -1327,6 +1344,10 @@ export function ensureNoForgivenessAssetsLoaded(): Promise<void> {
       const sliced = slicePngSheet(relicImg, 1, 1, false);
       pack.nfRelicAbyssalHorn = sliced[0];
     }
+    if (destructImg) pack.nfDestructibles = slicePngSheet(destructImg, 2, 4, true);
+    if (enemiesExtImg) pack.nfEnemiesExtra = slicePngSheet(enemiesExtImg, 2, 4, true);
+    if (classDrownImg) pack.nfClassmateDrowned = slicePngSheet(classDrownImg, 2, 4, true);
+    if (bossExtImg) pack.nfBossExtra = slicePngSheet(bossExtImg, 2, 4, true);
     pack.nfUndergroundReady = true;
     notifyListeners();
   })();

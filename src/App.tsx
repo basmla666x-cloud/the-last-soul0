@@ -7,6 +7,7 @@ import { PostEndingGateModal } from './components/NoForgivenessOverlay';
 import { NoForgivenessView } from './components/NoForgivenessView';
 import type { SecretStageId } from './game/noForgiveness/types';
 import { TouchControlsEditor } from './components/TouchControlsEditor';
+import { HudLayoutEditor } from './components/HudLayoutEditor';
 import { WayBackView } from './components/WayBackView';
 import { MemoryMuseum2D } from './components/MemoryMuseum2D';
 import { JourneyModal } from './components/JourneyModal';
@@ -30,7 +31,7 @@ import { mergeTouchLayout } from './game/touchLayout';
 import type { GameSettings, HudSnapshot } from './game/types';
 import { useMenuController } from './hooks/useMenuController';
 
-type SubModal = 'none' | 'newSlot' | 'load' | 'save' | 'journey' | 'settings' | 'touchEditor' | 'memories' | 'bag' | 'overwrite' | 'quit';
+type SubModal = 'none' | 'newSlot' | 'load' | 'save' | 'journey' | 'settings' | 'touchEditor' | 'hudEditor' | 'memories' | 'bag' | 'overwrite' | 'quit';
 
 const INITIAL_HUD: HudSnapshot = {
   mode: 'title',
@@ -304,6 +305,7 @@ export default function App() {
           onSkipIntro={() => engineRef.current?.skipIntro()}
           onDismissChestPopup={() => engineRef.current?.dismissChestPopup()}
           uiScale={settings.uiScale}
+          hudLayout={settings.hudLayout}
         />
       )}
 
@@ -490,6 +492,7 @@ export default function App() {
           settings={settings}
           onChange={handleSettingsChange}
           onOpenTouchEditor={() => setSubModal('touchEditor')}
+          onOpenHudEditor={() => setSubModal('hudEditor')}
           onClose={() => setSubModal('none')}
           onReturnToMenu={
             hud.mode === 'paused'
@@ -499,6 +502,26 @@ export default function App() {
                 }
               : undefined
           }
+        />
+      )}
+      {subModal === 'hudEditor' && (
+        <HudLayoutEditor
+          lang={settings.language}
+          hudLayout={settings.hudLayout}
+          touchLayout={settings.touchLayout}
+          onChangeHudLayout={(nextHudLayout) =>
+            handleSettingsChange({
+              ...settings,
+              hudLayout: nextHudLayout,
+            })
+          }
+          onChangeTouchLayout={(nextLayout) =>
+            handleSettingsChange({
+              ...settings,
+              touchLayout: nextLayout,
+            })
+          }
+          onClose={() => setSubModal('settings')}
         />
       )}
       {subModal === 'touchEditor' && (
